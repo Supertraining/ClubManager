@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
+import { Logger } from '../../../utils/logger.js';
 import { gmailPass, gmailPort, gmailService, gmailUser } from '../../../config/config.js';
 
+const authMailLogger = Logger.level();
 const transport = gmailUser && gmailPass
   ? nodemailer.createTransport({
       service: gmailService,
@@ -12,6 +14,22 @@ const transport = gmailUser && gmailPass
 export class UserNotifications {
   constructor(mailer = transport) {
     this.mailer = mailer;
+  }
+
+  async sendAuthLink(to, purpose, link) {
+    try {
+      if (!this.mailer) throw new Error('Missing mail transport');
+      const confirm = purpose === 'confirm';
+      await this.mailer.sendMail({
+        from: { name: 'ClubManager', address: gmailUser },
+        to,
+        subject: confirm ? 'Confirmá tu correo en ClubManager' : 'Restablecé tu contraseña de ClubManager',
+        text: (confirm ? 'Confirmá tu correo con este enlace' : 'Elegí una contraseña nueva con este enlace') + '\n' + link,
+      });
+    } catch {
+      // SMTP errors can contain the full message, including the one-time credential.
+      authMailLogger.warn('No se pudo enviar el correo de autenticación.', { purpose });
+    }
   }
 
   async emailNewUserNotification(to) {

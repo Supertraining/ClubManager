@@ -49,7 +49,11 @@ cd admin && npm run lint
 
 ## Autenticación
 
-Supabase Auth es la fuente de verdad de la sesión. El Express server **no** emite JWTs propios.
+Durante la migración, las aplicaciones y las rutas privadas de club usan Supabase Auth. Con `DATABASE_URL` configurada, Express habilita además `/auth` para la sesión nativa en PostgreSQL. `IsAuthenticated.requireSession` identifica al usuario global por cookie y deja en `req.user` su ID y correo verificado. Los permisos de club se resuelven por separado.
+
+La API nativa exige el origen exacto del cliente o del panel para cada escritura. En desarrollo lee `CLIENT_DEV_URL` y `ADMIN_DEV_URL`. En producción lee las variantes `*_PROD_URL`, que requieren HTTPS. El correo de confirmación o recuperación abre el cliente. La cookie `clubmanager_session` es host-only, HttpOnly y SameSite=Lax. Para desarrollo, cada frontend debe llamar a la API con su mismo hostname.
+
+El flujo existente de Supabase funciona así.
 
 1. El browser hace `signInWithPassword` contra Supabase directo.
 2. `useAxiosInstance` engancha el `access_token` en `Authorization: Bearer <token>` de cada request.

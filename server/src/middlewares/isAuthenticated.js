@@ -1,5 +1,6 @@
 import { CustomError } from '../utils/customError.Utils.js';
 import { verifyAccessToken } from '../config/supabaseClient.js';
+import { requireSession } from './session.js';
 
 /**
  * isAuthenticated — verifies the Supabase access token from the
@@ -11,6 +12,7 @@ import { verifyAccessToken } from '../config/supabaseClient.js';
  * `createUserClient(req.accessToken)` so RLS policies apply.
  */
 export const IsAuthenticated = {
+  requireSession,
   checkJwt: async (req, res, next) => {
     try {
       const token = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '')?.[1];

@@ -2,18 +2,49 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import errorHandler from './middlewares/errorHandler.js';
-import { verifyConfiguredPostgres } from './config/postgres.js';
+import { verifyConfiguredPostgres, withDbContext } from './config/postgres.js';
+import { nativeAuthConfig } from './config/config.js';
+import { AuthDAO } from './modules/auth/DAO/auth.js';
+import { AuthService } from './modules/auth/services/auth.js';
+import { UserNotifications } from './modules/users/helpers/emailNotifications.helper.js';
+import { guardOrigin } from './middlewares/session.js';
+import { createAuthRouter } from './routes/auth.js';
 import { Logger } from './utils/logger.js';
 
-export function createApp({ router, corsOptions }) {
+function browserOrigins({ clientOrigin, adminOrigin, secureCookies }) {
+  if (adminOrigin && !clientOrigin) throw new Error('Configure the client origin for authentication email links.');
+  const origins = [clientOrigin, adminOrigin].filter(Boolean);
+  for (const value of origins) {
+    const url = URL.parse(value);
+    if (!url || url.origin !== value || !['http:', 'https:'].includes(url.protocol)
+        || (secureCookies && url.protocol !== 'https:')) {
+      throw new Error('Configure an exact HTTP frontend origin, using HTTPS in production.');
+    }
+  }
+  return origins;
+}
+
+export function createApp({ router, corsOptions, auth = nativeAuthConfig }) {
   const app = express();
   app.use(helmet({
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
   }));
-  app.use(cors(corsOptions));
+  if (auth) {
+    const origins = browserOrigins(auth);
+    app.locals.secureCookies = auth.secureCookies || origins.some(origin => origin.startsWith('https://'));
+    app.locals.authDAO = new AuthDAO(auth.withDbContext ?? withDbContext);
+    app.use(cors({ origin: origins, credentials: true }));
+    app.use(guardOrigin(origins));
+  } else {
+    app.use(cors(corsOptions));
+  }
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+  if (auth) {
+    const service = new AuthService(app.locals.authDAO, new UserNotifications(auth.mailer), auth.clientOrigin);
+    app.use('/auth', createAuthRouter(service));
+  }
   app.get('/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
   app.use(router);
   app.use(errorHandler);

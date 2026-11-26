@@ -33,6 +33,12 @@ export const {
 
 export const port = process.env.PORT || 8080;
 
+export const nativeAuthConfig = databaseUrl === undefined ? undefined : {
+  clientOrigin: nodeEnv === 'prod' ? client_prod_url : client_dev_url,
+  adminOrigin: nodeEnv === 'prod' ? admin_prod_url : admin_dev_url,
+  secureCookies: nodeEnv === 'prod',
+};
+
 if (nodeEnv === "prod" && (!supabaseUrl || !supabaseServiceRoleKey || !supabaseAnonKey)) {
   throw new Error("Production requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_ANON_KEY.");
 }
