@@ -15,7 +15,7 @@ Datos reales del club (no inventar nada nuevo): Av. Dr. A. Sabin 1751, B1886 GBA
 | `client/` | App del socio (reservas, actividades, cuenta) | React **19**, Vite 4, zustand 5, React Router 6, sesión por cookie |
 | `admin/` | Panel de administración del club | React **18**, Vite 4, zustand 5, React Router 6, sesión por cookie |
 | `server/` | API REST, sesiones por cookie y PostgreSQL | Node, Express 4, express-validator, winston, nodemailer |
-| `migracion/` | Migración MongoDB → Supabase (SQL + ETL) | SQL (PL/pgSQL), Node |
+| `migracion/` | Archivo histórico de la migración MongoDB → Supabase | SQL (PL/pgSQL), Node |
 | `docs/` | Specs de diseño y decisiones | Markdown |
 | `_trash_2026-08-08_*/` | Basura archivada (Mongo, supabase untracked) | **No tocar, no referenciar** |
 
@@ -60,6 +60,8 @@ El login y el registro históricos bajo `/users` y `/clubs/:clubSlug/users` acep
 La simulación de contratación requiere una base sintética de loopback cuyo nombre termine en `_test`. La migración 007 concede operaciones simuladas al rol runtime únicamente para esos nombres. El servidor además exige modo dev/test y opt-in local.
 
 El esquema nativo, las políticas RLS y las operaciones de club están versionados en `server/db/migrations/`. El comando `npm run db:migrate` se ejecuta desde `server/` con el rol propietario. Las migraciones dejan vacías las tablas operativas.
+
+Desde `server/`, `npm run db:bootstrap:ranelagh` crea solo la ficha pública. El operador designa al primer administrador con `npm run db:bootstrap:ranelagh -- --admin-id <uuid>` después de comprobar a quién pertenece la cuenta verificada. Ambas operaciones usan `DATABASE_MIGRATION_URL` en una terminal privilegiada. El catálogo y los horarios se cargan desde el panel. [Arranque local y procedimiento de recuperación](docs/superpowers/runbooks/clubmanager-postgresql-rollout.md)
 
 Lo importante:
 
@@ -133,7 +135,7 @@ Todo el copy de cara al usuario es **español rioplatense en voseo** ("reservá"
 
 - **`npm run lint` es la puerta de calidad en `client` y `admin`, y hoy está verde** (0 errores, 0 warnings, con `--max-warnings 0`). Si lo rompés, arreglalo en el mismo PR.
 - **No silencies `react-hooks/exhaustive-deps` con un disable.** Si un hook devuelve funciones nuevas en cada render, memoizalo (ver `admin/src/components/activities/hooks/useActivityAPI.jsx`) y recién ahí agregá la dependencia: con el hook sin memoizar, agregar la dep que falta causa un loop infinito de fetch.
-- **SQL base duplicado**. Los scripts `01` a `05` de `migracion/01_database/` son copias de `server/supabase/`. Las migraciones incrementales se mantienen en `server/supabase/migrations/`.
+- **SQL histórico duplicado**. Los scripts de `migracion/01_database/` y `server/supabase/` pertenecen al sistema anterior. Agregá los cambios del sistema nativo como archivos nuevos en `server/db/migrations/` para preservar los checksums aplicados.
 - **`admin` no fue reestructurado** como `client`: conserva el árbol anidado viejo (`components/courts/pages/football/`, `components/activities/components/activityCard/`). Cualquier component nuevo en admin debería seguir el patrón de `client`, no el legado.
 - **`admin/src/components/oldReservesDeleted/`** es código muerto. No reanimar sin saber por qué se borró.
 - `client/package.json` declara `@types/react` 18 con React 19. Los tipos no matchean; si aparecen errores de tipos, es por ahí.

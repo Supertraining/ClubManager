@@ -1,5 +1,7 @@
 # ETL: MongoDB → Supabase
 
+**Archivo histórico.** Estas instrucciones, SQL y fixtures corresponden al origen Supabase. La instalación nativa crea un esquema vacío y los usuarios se registran de nuevo. Para operar el destino, seguí el [runbook de PostgreSQL 18.7](../../docs/superpowers/runbooks/clubmanager-postgresql-rollout.md).
+
 Script de migración one-off. Convierte los datos del MongoDB actual al shape de Postgres/Supabase.
 
 ## Antes de empezar

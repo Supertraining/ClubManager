@@ -1,4 +1,23 @@
-# Backend refactor — Supabase edition
+# API de ClubManager
+
+Express 4 expone las operaciones públicas y privadas del club y administra sesiones por cookie. El servidor usa Node 26.13.0 y el login PostgreSQL `clubmanager_runtime`. Antes de abrir el puerto comprueba el rol y el esquema.
+
+Desde esta carpeta, instalá con `npm ci`, ejecutá `npm start` y consultá `/health`. Prepará primero la base, los orígenes y el servicio de correo según el [runbook local y de despliegue](../docs/superpowers/runbooks/clubmanager-postgresql-rollout.md).
+
+| Comando | Uso |
+|---|---|
+| `npm run db:migrate` | Aplica archivos nuevos de `db/migrations/` y valida los checksums con la credencial de migración. |
+| `npm run db:bootstrap:ranelagh` | Crea explícitamente la ficha pública. Las reejecuciones conservan los ajustes. |
+| `npm run db:bootstrap:ranelagh -- --admin-id <uuid>` | Designa a la primera persona administradora entre las cuentas verificadas. |
+| `npm test` | Verifica Express y, con las dos conexiones de prueba, PostgreSQL 18.7 local. Usá una base vacía de loopback terminada en `_test`. |
+
+Las credenciales del propietario corresponden a los dos comandos operativos. Las rutas privadas validan sesión, membresía y rol para el club solicitado. [Arquitectura](../docs/ARCHITECTURE.md)
+
+## Archivo de la migración anterior
+
+<details>
+<summary>Consultar las instrucciones históricas para Supabase</summary>
+
 
 Esta carpeta contiene todos los archivos del server Express que cambian al migrar a Supabase.
 
@@ -79,3 +98,5 @@ El server tiene que arrancar sin errores de import. Los requests van a fallar ha
 3. **"duplicate key value violates unique constraint"**
    - La EXCLUDE constraint está haciendo su trabajo — el slot ya está reservado
    - Eso es lo que queremos, devolve 400 al cliente
+
+</details>

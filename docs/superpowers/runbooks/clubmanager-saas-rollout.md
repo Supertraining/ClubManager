@@ -1,5 +1,7 @@
 # Preparación del lanzamiento de ClubManager
 
+**Antecedente del SaaS.** Este documento conserva el ensayo y el corte propuestos para Supabase. La rama PostgreSQL 18.7 arranca con una base vacía y usuarios que se registran de nuevo. Para el ensayo de contratación, los roles, las reservas y la recuperación en esa rama, seguí el [runbook vigente](clubmanager-postgresql-rollout.md).
+
 ## Ensayo local de contratación
 
 Arrancá un entorno descartable de PostgreSQL, Supabase Auth y PostgREST. Aplicá los SQL base y las migraciones en orden. Usá cuentas sintéticas y el padrón de ensayo previsto en el fixture del servidor. Para habilitar la simulación en una ejecución local, el proceso Express debe tener `NODE_ENV=test` o `NODE_ENV=dev`, `BILLING_LOCAL_SIMULATION=1` y una URL de Supabase en loopback. Express solo habilita la oferta ante solicitudes recibidas por loopback.

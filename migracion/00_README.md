@@ -1,5 +1,7 @@
 # Migración MongoDB → Supabase
 
+**Archivo histórico.** Estas instrucciones, SQL y fixtures corresponden al origen Supabase. La instalación nativa crea un esquema vacío y los usuarios se registran de nuevo. Para operar el destino, seguí el [runbook de PostgreSQL 18.7](../docs/superpowers/runbooks/clubmanager-postgresql-rollout.md).
+
 Esta carpeta contiene **todo el código y la documentación necesaria** para migrar el Club Manager de MongoDB a Supabase (Postgres + Auth + Realtime + RLS).
 
 ## Estructura

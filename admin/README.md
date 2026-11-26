@@ -1,4 +1,14 @@
-# Frontend admin — Supabase edition
+# Panel de administración
+
+Desde `admin/`, usá Node 26.13.0 y ejecutá `npm ci` y `npm run dev`. Abrí `http://127.0.0.1:5174/clubes/ranelagh/login`. Vite envía `/api` a Express en `127.0.0.1:8080`. Para comprobar el proyecto ejecutá `npm run lint` y `npm run build`.
+
+Cada operador ingresa con su cuenta verificada y una membresía administrativa activa en el club elegido. El panel consulta la sesión y la membresía antes de presentar el padrón, las canchas, los horarios, las actividades y los eventos. El hostname distinto del portal del socio permite mantener ambas sesiones abiertas. [Designación inicial y recuperación de contraseña](../docs/superpowers/runbooks/clubmanager-postgresql-rollout.md)
+
+## Archivo de la migración anterior
+
+<details>
+<summary>Consultar las instrucciones históricas para Supabase</summary>
+
 
 Esta carpeta contiene los archivos del `admin/` que cambian al migrar a Supabase.
 
@@ -41,3 +51,5 @@ El build tiene que pasar. Para probarlo necesitás un proyecto Supabase real y u
 3. **Login funciona pero se cierra sesión sola**
    - El `signInWithPassword` devolvió OK pero el chequeo de `role === 'admin'` falló
    - Verificá en el dashboard de Supabase que el profile del usuario tenga `role = 'admin'`
+
+</details>

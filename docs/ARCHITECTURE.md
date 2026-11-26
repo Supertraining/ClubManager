@@ -7,7 +7,7 @@ Mapa de los módulos y de dónde viene cada cosa. Para las convenciones y comand
 Las apps leen el slug de `/clubes/:clubSlug` antes de cargar la ficha, los datos
 y la navegación del club. Las rutas originales identifican a Ranelagh.
 Express resuelve la misma identidad en `/clubs/:clubSlug`. En las operaciones
-privadas, el JWT identifica a la persona y una lectura de la membresía activa
+privadas, la cookie de sesión identifica a la persona y una lectura de la membresía activa
 determina su rol. Los DAO filtran por el club resuelto y RLS aplica los permisos.
 
 Las migraciones vinculan las entidades a `club_id` y requieren referencias
@@ -18,26 +18,10 @@ solapamiento para la misma cancha.
 ## Flujo de una request
 
 ```
-Browser (client/ o admin/)
-  │
-  ├─ supabase.auth  ──────────────► Supabase Auth      (login, sesión, refresh)
-  │                                        │
-  │                                 access_token
-  │                                        ▼
-  ├─ hooks/use*API.jsx  ──►  useAxiosInstance  ──►  Authorization: Bearer <token>
-  │                                        │
-  │                                        ▼
-  └─────────────────────────────►  server/  Express 4  :8080
-                                         │
-                        routes/<file>.js  (auto-montado en /<file>)
-                                         │
-                        validate.*  ──►  IsAuthenticated.checkJwt  ──►  controller
-                                                                       │
-                                                                  service/  (lógica)
-                                                                       │
-                                                                    DAO/  (Supabase)
-                                                                       │
-                                                          Supabase Postgres (RLS + RPC)
+Portal del socio o panel → /api en el propio origen → Express 4
+  /auth → servicio de identidad → cuentas, verificación, sesiones y correo
+  /clubs/:clubSlug → club publicado → sesión y membresía según la operación
+      → controller → service → DAO → transacción PostgreSQL con actor y club → RLS
 ```
 
 ## server/ — Express
@@ -49,17 +33,17 @@ server/
 │   ├── app.js                   clase Server (helmet, cors, json, /health, router, errorHandler)
 │   ├── config/
 │   │   ├── config.js            lee .env / .env.dev según NODE_ENV, expone port + credenciales
-│   │   ├── supabaseClient.js    cliente Supabase con service role
+│   │   ├── postgres.js          pool runtime y contexto transaccional de actor y club
 │   │   └── .env.example
-│   ├── routes/                  ← cada archivo se auto-monta en /<nombre>
-│   │   ├── index.js             router dinámico
+│   ├── routes/                  rutas montadas desde app.js y dependencies/
+│   │   ├── auth.js              identidad global
 │   │   ├── users.js             /users
 │   │   ├── courts.js            /courts
 │   │   ├── activities.js        /activities
 │   │   └── events.js            /events
 │   ├── middlewares/
 │   │   ├── dataValidator.js     schemas de express-validator
-│   │   ├── isAuthenticated.js   valida el JWT de Supabase
+│   │   ├── isAuthenticated.js   exige sesión nativa vigente
 │   │   ├── isAdmin.js           chequeo de rol
 │   │   └── errorHandler.js
 │   ├── modules/                 ← lógica por dominio, en capas
@@ -68,14 +52,15 @@ server/
 │   │   ├── activities/     {controllers,DAO,services}
 │   │   └── clubEvents/     {controllers,DAO,services}
 │   ├── dependencies/            inyección de dependencias (index.js arma el grafo)
-│   ├── core/dao/                supabase.dao.js — acceso base
+│   ├── core/dao/                clubQuery.js — consultas con contexto de club
 │   ├── utils/                   customError.Utils.js, logger.js
 │   └── log/                     error.log, warn.log
-├── supabase/                    01→05 SQL, fuente canónica del schema
-└── test/                        Mocha con Express y fixture HTTP, más verificaciones SQL
+├── db/migrations/               historial SQL nativo ordenado
+├── scripts/                     migración y alta privilegiada de Ranelagh
+└── test/                        Mocha, Express, PostgreSQL y fixtures sintéticos
 ```
 
-**Orden de las capas:** `DAO` (habla Supabase, sin reglas) → `service` (reglas de negocio) → `controller` (valida y responde). Los controllers se arman en `dependencies/` y se inyectan al router; los routers nunca instancian controllers solos.
+El controlador recibe la solicitud, el servicio aplica las reglas del dominio y el DAO ejecuta SQL parametrizado con el rol runtime. Las funciones y restricciones de PostgreSQL verifican los permisos y la integridad de cada escritura.
 
 ## client/ — app del socio
 
@@ -94,9 +79,9 @@ Rutas en `client/src/App.jsx`:
 ```
 client/src/
 ├── styles/                 tokens.css (paleta real) · base.css · components.css
-├── lib/supabaseClient.js   singleton: cliente supabase + API_BASE
+├── lib/apiClient.js        cliente HTTP del propio origen
 ├── hooks/
-│   ├── useAxiosInstance.jsx  Bearer token + refresh en 401
+│   ├── useAxiosInstance.jsx  sesión por cookie y precondición de identidad
 │   ├── useUserAPI.jsx · useCourtAPI.jsx · useReservesAPI.jsx
 │   ├── useNotifications.jsx  react-toastify
 │   └── useFetch.jsx
@@ -107,21 +92,21 @@ client/src/
     ├── home/               CourtCard.jsx · ActivityTeaserCard.jsx
     ├── booking/            CourtPage (parametrizada) · SlotGrid · DateStrip
     │                       TimeTabs · BookingPanel · BookingInstructions · NextSlotFab
-    │                       courtConfig.js (las 4 canchas) · helpers.js
+    │                       helpers de horarios
     ├── activities/         ActivityCard.jsx
     └── spinner/
 ```
 
-**El corazón del producto es `components/booking/`.** `CourtPage` recibe la cancha por prop desde `pages/reserves/Reserves.jsx` (lee `?court=futbol`), y de ahí cuelgan la grilla de slots, el strip de días, las tabs de franja y el panel de confirmación. Agregar una cancha nueva debería ser una entrada en `courtConfig.js`, no un componente nuevo.
+La grilla, los días, las franjas y la confirmación viven en `components/booking/`. El catálogo y los horarios de las canchas se crean desde el panel y se consultan por club.
 
 ## admin/ — panel del club
 
 ```
 admin/src/
 ├── styles/                 tokens.css · base.css
-├── lib/supabaseClient.js
+├── lib/apiClient.js · session.js
 ├── hooks/                  mismo juego que client
-├── stores/                 user.Store.js · session.storage.js
+├── stores/                 sesión de usuario y estado del panel
 ├── pages/                  home/ · auth/{login,failLogin}
 └── components/
     ├── navigation/         menú lateral
@@ -137,29 +122,14 @@ admin/src/
 
 ## Base de datos
 
-Schema en `server/supabase/`, en este orden:
+PostgreSQL 18.7 conserva el esquema en `server/db/migrations/`. El migrador registra archivo, versión y checksum en `club_private.schema_migrations`. La migración deja vacías las tablas operativas. El operador crea después la ficha mediante `db:bootstrap:ranelagh`. La variante con `--admin-id` vincula al club una cuenta registrada y verificada.
 
-| Archivo | Qué crea |
+| Relación | Garantía |
 |---|---|
-| `01_schema.sql` | extensiones, enums, tablas, índices, `is_admin()` |
-| `02_rls.sql` | políticas de Row Level Security |
-| `03_rpc.sql` | funciones RPC que usa la app |
-| `04_triggers.sql` | `auth.users` → `profiles`, bookkeeping de slots |
-| `05_seed.sql` | admin inicial + las 4 canchas |
+| `club_private.accounts` → `profiles`, sesiones y enlaces | Contraseña con scrypt, identificadores de sesión y enlaces almacenados como digest. La versión de credencial permite revocar sesiones. |
+| `clubs` → `club_memberships` ← `profiles` | La membresía del club contiene el rol y el estado. Las políticas consultan el actor y el club de la transacción. |
+| `club_memberships` → `reservations` ← `courts` | Las FK compuestas exigen el mismo club. La exclusión GiST impide reservas superpuestas para una cancha, con intervalo semiabierto. |
+| `activities` → `activity_categories` | Cada categoría pertenece a una actividad del mismo club. |
+| Contratación y cobertura | PostgreSQL valida la vigencia al escribir. Las operaciones de pago simulado requieren una base de ensayo y opt-in local en Express. |
 
-```
-profiles ──┬─< reservations >── courts
-           │         (EXCLUDE gist: no se solapan)
-           └─< activity_categories >── activities
-
-events   (independiente, SoftBook)
-```
-
-Dos detalles que sostienen el sistema:
-
-1. **`reservations_no_overlap`** — `EXCLUDE USING gist (court_id WITH =, tstzrange(start_time, end_time) WITH &&)`. El double-booking no se puede escribir a la base. Es la garantía central; no duplicar esa lógica en el cliente ni en un service.
-2. **`profiles.role`** + `public.is_admin(uid)` como `SECURITY DEFINER` — es lo que consulta la mayoría de las políticas de RLS. Cambiar el nombre o la firma rompe las políticas silenciosamente.
-
-**`migracion/01_database/*.sql` es copia byte-idéntica de `server/supabase/*.sql`.** La fuente canónica es `server/supabase/`. Editar una implica copiar a la otra, o borrar la duplicada.
-
-`migracion/02_etl/` tiene el ETL de la migración desde MongoDB: `01_extract_mongo.js` → `02_transform.js` → `03_load_postgres.js`. Corre una sola vez, no es parte del runtime.
+Los SQL de `server/supabase/` y el ETL de `migracion/` documentan el sistema anterior. El arranque, el respaldo y la recuperación del sistema vigente están en el [runbook de PostgreSQL](superpowers/runbooks/clubmanager-postgresql-rollout.md).

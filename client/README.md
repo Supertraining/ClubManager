@@ -1,4 +1,14 @@
-# Frontend client — Supabase edition
+# Portal del socio
+
+Desde `client/`, usá Node 26.13.0 y ejecutá `npm ci` y `npm run dev`. Abrí `http://localhost:5173/clubes/ranelagh`. La ruta raíz conserva el acceso histórico al mismo club. Vite reenvía `/api` a Express en `127.0.0.1:8080`. Para comprobar el proyecto, ejecutá `npm run lint` y `npm run build`.
+
+El registro requiere confirmar el correo y elegir el club. La sesión se conserva mediante una cookie HttpOnly. El portal muestra las canchas y sus horarios cargados por cada administrador. `VITE_ADMIN_URL` es opcional para el enlace al panel desde contratación. [Preparar la base, el correo y el proxy](../docs/superpowers/runbooks/clubmanager-postgresql-rollout.md)
+
+## Archivo de la migración anterior
+
+<details>
+<summary>Consultar las instrucciones históricas para Supabase</summary>
+
 
 Esta carpeta contiene los archivos del `client/` que cambian al migrar a Supabase.
 
@@ -58,3 +68,5 @@ El build tiene que pasar sin errores.
 3. **"permission denied" al hacer una reserva**
    - El JWT no se está enviando correctamente
    - Verificá en el backend que `verifyAccessToken` esté usando el header correcto
+
+</details>

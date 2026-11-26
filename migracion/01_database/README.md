@@ -1,5 +1,7 @@
 # Supabase schema for Club Ranelagh
 
+**Archivo histórico.** Estas instrucciones, SQL y fixtures corresponden al origen Supabase. La instalación nativa crea un esquema vacío y los usuarios se registran de nuevo. Para operar el destino, seguí el [runbook de PostgreSQL 18.7](../../docs/superpowers/runbooks/clubmanager-postgresql-rollout.md).
+
 This folder contains the database schema, security policies, RPCs and triggers to
 migrate the Club Manager backend from MongoDB to Supabase (Postgres).
 
