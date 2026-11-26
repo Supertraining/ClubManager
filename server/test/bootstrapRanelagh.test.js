@@ -37,6 +37,19 @@ suite('Ranelagh bootstrap', function () {
     return id;
   }
 
+  async function waitingStatements(expected) {
+    let statements = [];
+    for (let i = 0; i < 100 && statements.length < expected; i++) {
+      await delay(25);
+      await owner.query('SELECT pg_stat_clear_snapshot()');
+      const { rows } = await owner.query(`SELECT query FROM pg_stat_activity
+        WHERE datname=current_database() AND usename=current_user AND wait_event_type='Lock'`);
+      statements = rows.map(row => row.query);
+    }
+    assert.equal(statements.length, expected);
+    return statements;
+  }
+
   before(async () => {
     owner = new pg.Client({ connectionString: ownerUrl });
     await owner.connect(); // The root test hook requires matching isolated loopback *_test URLs.
@@ -100,29 +113,24 @@ suite('Ranelagh bootstrap', function () {
     assert.equal((await owner.query("SELECT id FROM public.clubs WHERE slug='ranelagh'")).rowCount, 0);
   });
 
-  it('serializes different first administrators and allows the winner to retry', async () => {
+  it('serializes different first administrators under a repeatable read session default and allows the winner to retry', async () => {
     await bootstrap();
     const ids = [await account(true), await account(true)];
+    const repeatableReadUrl = new URL(ownerUrl);
+    repeatableReadUrl.searchParams.set('options', '-c default_transaction_isolation=repeatable\\ read');
     await owner.query('BEGIN');
     let attempts, results;
     try {
       await owner.query('SELECT id FROM public.clubs WHERE id=$1 FOR UPDATE', [clubId]);
-      attempts = Promise.allSettled(ids.map(id => bootstrap(['--admin-id', id])));
+      attempts = Promise.allSettled(ids.map(id => bootstrap(['--admin-id', id], repeatableReadUrl.href)));
       // Release the fixture lock only after both CLI processes are contending.
-      let waiting = 0;
-      for (let i = 0; i < 100 && waiting < 2; i++) {
-        await delay(25);
-        await owner.query('SELECT pg_stat_clear_snapshot()');
-        const { rows: [state] } = await owner.query(`SELECT count(*)::int AS waiting FROM pg_stat_activity
-          WHERE datname=current_database() AND usename=current_user AND wait_event_type='Lock'`);
-        waiting = state.waiting;
-      }
-      assert.equal(waiting, 2);
+      await waitingStatements(2);
     } finally {
       await owner.query('ROLLBACK');
       results = await attempts;
     }
     const winner = results.findIndex(result => result.status === 'fulfilled');
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
     assert.ok(winner >= 0);
     assert.match(results[1 - winner].reason.stderr, /another administrator/);
     await bootstrap(['--admin-id', ids[winner]]);
@@ -131,6 +139,52 @@ suite('Ranelagh bootstrap', function () {
     await owner.query("UPDATE public.club_memberships SET status='suspended' WHERE club_id=$1", [clubId]);
     await assert.rejects(bootstrap(['--admin-id', ids[winner]]), error => /suspended/.test(error.stderr));
     await assert.rejects(bootstrap(['--admin-id', ids[1 - winner]]), error => /another administrator/.test(error.stderr));
+  });
+
+  it('promotes a member while their ordinary join commits without waiting on the parent club FK', async () => {
+    await bootstrap();
+    const id = await account(true);
+    const joiner = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await joiner.connect();
+    let promotion, result;
+    try {
+      await joiner.query('BEGIN');
+      await joiner.query(`SELECT set_config('clubmanager.actor_id',$1,true),
+        set_config('clubmanager.request_club_id',$2,true)`, [id, clubId]);
+      const { rows: [member] } = await joiner.query('SELECT public.join_club($1) AS role', [clubId]);
+      assert.equal(member.role, 'socio');
+      promotion = Promise.allSettled([bootstrap(['--admin-id', id])]);
+      const [blocked] = await waitingStatements(1);
+      assert.match(blocked, /insert into public\.club_memberships/i);
+      await joiner.query('COMMIT');
+    } finally {
+      await joiner.end(); // Roll back the pending join if an assertion failed.
+      [result] = await (promotion ?? []);
+    }
+    assert.equal(result.status, 'fulfilled', result.reason?.message);
+    const { rows } = await owner.query('SELECT role,status FROM public.club_memberships WHERE club_id=$1 AND user_id=$2', [clubId, id]);
+    assert.deepEqual(rows, [{ role: 'admin', status: 'active' }]);
+  });
+
+  it('preserves a suspended membership committed while the initial assignment is waiting', async () => {
+    await bootstrap();
+    const id = await account(true);
+    await owner.query('BEGIN');
+    let promotion;
+    try {
+      await owner.query(`INSERT INTO public.club_memberships(club_id,user_id,status,member_first_name)
+        VALUES($1,$2,'suspended','Guardado')`, [clubId, id]);
+      promotion = assert.rejects(bootstrap(['--admin-id', id]), error => /suspended/.test(error.stderr));
+      await waitingStatements(1);
+      await owner.query('COMMIT');
+    } catch (error) {
+      await owner.query('ROLLBACK');
+      throw error;
+    } finally {
+      await promotion;
+    }
+    const { rows } = await owner.query('SELECT role,status,member_first_name FROM public.club_memberships WHERE club_id=$1', [clubId]);
+    assert.deepEqual(rows, [{ role: 'socio', status: 'suspended', member_first_name: 'Guardado' }]);
   });
 
   it('promotes an active member without changing their details and refuses a suspended member', async () => {

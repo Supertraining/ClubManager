@@ -32,11 +32,11 @@ async function assignFirstAdmin(client, clubId, userId) {
     WHERE club_id=$1 AND user_id=$2 FOR UPDATE`, [clubId, userId]);
   if (membership?.status === 'suspended') throw new Error('The selected membership is suspended.');
   if (membership?.role === 'admin') return;
-  if (membership) {
-    await client.query("UPDATE public.club_memberships SET role='admin' WHERE club_id=$1 AND user_id=$2", [clubId, userId]);
-  } else {
-    await client.query("INSERT INTO public.club_memberships(club_id,user_id,role) VALUES($1,$2,'admin')", [clubId, userId]);
-  }
+  // An ordinary join may insert the membership after our read. Preserve its status and profile overrides.
+  const promotion = await client.query(`INSERT INTO public.club_memberships AS m (club_id,user_id,role)
+    VALUES ($1,$2,'admin') ON CONFLICT (club_id,user_id) DO UPDATE SET role=excluded.role
+    WHERE m.status='active'`, [clubId, userId]);
+  if (!promotion.rowCount) throw new Error('The selected membership is suspended.');
 }
 
 async function bootstrap(userId) {
@@ -45,11 +45,12 @@ async function bootstrap(userId) {
   try {
     await client.connect();
     await checkMigrationOwner(client);
-    await client.query('BEGIN');
+    // The admin check needs a fresh snapshot after another bootstrap releases the club lock.
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     await client.query(`INSERT INTO public.clubs(slug,name,contact,signup_mode,published)
       VALUES('ranelagh','Club Ranelagh',$1,'open',true) ON CONFLICT (slug) DO NOTHING`, [publicContact]);
-    // All bootstrap invocations serialize on this row before inspecting the memberships.
-    const { rows: [club] } = await client.query("SELECT id FROM public.clubs WHERE slug='ranelagh' FOR UPDATE");
+    // Serialize initial assignments while allowing ordinary memberships to reference this club.
+    const { rows: [club] } = await client.query("SELECT id FROM public.clubs WHERE slug='ranelagh' FOR NO KEY UPDATE");
     if (userId) await assignFirstAdmin(client, club.id, userId);
     await client.query('COMMIT');
     return club.id;

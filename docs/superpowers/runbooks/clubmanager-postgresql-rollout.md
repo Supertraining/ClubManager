@@ -35,7 +35,7 @@ npm.cmd run db:migrate
 npm.cmd run db:bootstrap:ranelagh
 ```
 
-El último comando imprime el UUID del club. La ficha publicada conserva las URLs históricas y los contactos versionados en `AGENTS.md`. El modo de inscripción inicial es abierto. Una repetición respeta la ficha actual, incluso si se cambió el modo de inscripción o se retiró la publicación. El operador controla cuándo se crea la primera membresía.
+El último comando imprime el UUID del club. La ficha publicada conserva las URLs históricas y los contactos versionados en `AGENTS.md`. El modo de inscripción inicial es abierto y permite que un socio con correo verificado se inscriba. Una repetición respeta la ficha actual, incluso si se cambió el modo de inscripción o se retiró la publicación. El operador designa a la primera persona administradora.
 
 ## Probar la demo desde los dos portales
 
@@ -99,6 +99,8 @@ Comprobá la restauración antes de confiar en el respaldo. En la terminal opera
 ## Propuesta para Railway
 
 Antes de aprovisionar, documentá el servicio, ambiente, valor y responsable de cada variable o ajuste externo y obtené su aprobación. Requieren decisiones propias la publicación, el corte de tráfico, la importación de datos y la baja del origen.
+
+Con acceso controlado para los participantes del ensayo, migrá la base y creá la ficha. Registrá a la persona designada, verificá su correo y asignale la primera membresía administrativa con su UUID. Desde el panel cargá el catálogo inicial y los horarios. Comprobá registro, acceso, reserva y cancelación con las cuentas de ensayo. Habilitá el tráfico público después de completar esas comprobaciones y obtener la aprobación del corte.
 
 | Control antes de recibir escrituras | Comprobación en el destino aprobado |
 |---|---|
