@@ -7,7 +7,7 @@ export function authController(service) {
       res.status(202).json({ requiresEmailConfirmation: true });
     },
     async resend(req, res) {
-      await service.issueLink(req.body.email, 'confirm');
+      await service.issueLink(req.body.email, 'confirm', { returnTo: req.body.returnTo });
       res.sendStatus(202);
     },
     async confirm(req, res) {
@@ -33,12 +33,14 @@ export function authController(service) {
       res.status(204).end();
     },
     async forgot(req, res) {
-      await service.issueLink(req.body.email, 'reset', { origin: req.get('Origin'), clubSlug: req.body.clubSlug });
+      await service.issueLink(req.body.email, 'reset', {
+        origin: req.get('Origin'), clubSlug: req.body.clubSlug, returnTo: req.body.returnTo,
+      });
       res.sendStatus(202);
     },
     async reset(req, res) {
+      // Reset revokes the token owner's sessions in PostgreSQL. The current cookie may belong to someone else.
       await service.reset(req.body.token, req.body.password);
-      setSessionCookie(req, res, null);
       res.status(204).end();
     },
   };

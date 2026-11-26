@@ -5,7 +5,7 @@ import { authApi, privateAuth } from '../lib/apiClient';
 import { useNotifications } from './useNotifications';
 import { useAxiosInstance } from './useAxiosInstance';
 import { userStore as useUserStore } from '../stores';
-import { authError, rememberAuthReturn } from '../lib/authLinks';
+import { authError, authDestination } from '../lib/authLinks';
 
 export const useUserAPI = () => {
   const { notifyWarning, notifyError } = useNotifications();
@@ -38,9 +38,8 @@ export const useUserAPI = () => {
   const userRegister = useCallback(async ({ username, password, nombre, apellido, edad, telefono }) => {
     try {
       const { data } = await authApi.post('/register', {
-        email: username, password, firstName: nombre, lastName: apellido, age: edad, phone: telefono,
+        email: username, password, firstName: nombre, lastName: apellido, age: edad, phone: telefono, returnTo: authDestination(),
       });
-      rememberAuthReturn();
       return data;
     } catch (error) {
       notifyError(authError(error, 'No pudimos registrar tu cuenta. Revisá tus datos.'));

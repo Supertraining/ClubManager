@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Once approved, use superpowers:executing-plans for native execution or superpowers:subagent-driven-development if selected and available. Track steps with checkboxes.
 
-**Estado:** Implementación y verificaciones locales de las tareas 1 a 5 realizadas en la rama feat/postgresql-18-7. Se ensayó la recuperación con datos sintéticos. Quedan pendientes la revisión final de la rama y las decisiones de integración y despliegue. Railway, SMTP real, el corte y la baja del origen requieren validación y autorización propias. Ver el [runbook operativo](../runbooks/clubmanager-postgresql-rollout.md). Las propuestas siguientes conservan el contexto de la aprobación original.
+**Estado:** Implementación y verificaciones locales de las tareas 1 a 5 realizadas en la rama feat/postgresql-18-7. Se completó la revisión final de la rama y se corrigieron sus dos hallazgos de autenticación. Los enlaces de correo del cliente conservan el destino de origen en otro navegador. El restablecimiento revoca las sesiones de la cuenta titular del enlace. Quedan pendientes la revisión independiente de estas dos correcciones y las decisiones de integración y despliegue. Railway, SMTP real, el corte y la baja del origen requieren validación y autorización propias. Ver el [runbook operativo](../runbooks/clubmanager-postgresql-rollout.md). Las propuestas siguientes conservan el contexto de la aprobación original.
 
 **Goal:** Ejecutar ClubManager con PostgreSQL 18.7 en Docker para desarrollo y pruebas, con Express como único acceso a datos y sesiones y con un camino verificable hacia el servicio PostgreSQL de Railway.
 

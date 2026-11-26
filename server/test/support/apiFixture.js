@@ -31,13 +31,15 @@ export function send(path, body, cookie, method = 'POST') {
 
 async function createAccount(account) {
   const legacy = { username: account.email, password, nombre: 'Socio', apellido: 'Prueba', edad: 30, telefono: '1100000000' };
-  const registration = await send('/users/register', legacy);
+  const prefix = account === testAccounts.visitor ? '/clubs/club-prueba' : '';
+  const registration = await send(prefix + '/users/register', legacy);
   assert.equal(registration.status, 202, await registration.text());
   const message = outbox.find(mail => mail.to === account.email);
   const url = new URL(message.text.match(/https?:\/\/\S+/)[0]);
+  if (prefix) assert.equal(url.searchParams.get('returnTo'), '/clubes/club-prueba/login');
   const token = new URLSearchParams(url.hash.slice(1)).get('token');
   assert.equal((await send('/auth/confirm-email', { token })).status, 204);
-  const login = await send('/users/login', { username: account.email, password });
+  const login = await send(prefix + '/users/login', { username: account.email, password });
   assert.equal(login.status, 200);
   account.id = (await login.json()).user.id;
   account.cookie = login.headers.get('set-cookie').split(';')[0];

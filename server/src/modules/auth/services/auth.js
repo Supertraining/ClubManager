@@ -41,11 +41,13 @@ export class AuthService {
     }
   }
 
-  sendLink(email, purpose, token, panel) {
+  sendLink(email, purpose, token, context) {
     const path = purpose === 'confirm' ? '/confirmar-correo' : '/restablecer-clave';
+    const panel = purpose === 'reset' && this.adminOrigin && context?.origin === this.adminOrigin;
     const url = panel
-      ? new URL((panel.clubSlug ? '/clubes/' + panel.clubSlug : '') + path, this.adminOrigin)
+      ? new URL((context.clubSlug ? '/clubes/' + context.clubSlug : '') + path, this.adminOrigin)
       : new URL(path, this.clientOrigin);
+    if (!panel && context?.returnTo) url.searchParams.set('returnTo', context.returnTo);
     url.hash = new URLSearchParams({ token }).toString();
     // Delivery errors are logged without the recipient or link. Enumeration-sensitive
     // requests have the same HTTP result even when SMTP is slow or unavailable.
@@ -55,14 +57,15 @@ export class AuthService {
   async register(profile) {
     const token = randomToken();
     const hash = await hashPassword(profile.password);
-    if (await this.dao.register(profile, hash, tokenDigest(token))) this.sendLink(profile.email, 'confirm', token);
+    if (await this.dao.register(profile, hash, tokenDigest(token))) {
+      this.sendLink(profile.email, 'confirm', token, { returnTo: profile.returnTo });
+    }
   }
 
   async issueLink(email, purpose, context) {
     const token = randomToken();
     if (await this.dao.issueToken(email, purpose, tokenDigest(token))) {
-      const panel = purpose === 'reset' && this.adminOrigin && context?.origin === this.adminOrigin ? context : null;
-      this.sendLink(email, purpose, token, panel);
+      this.sendLink(email, purpose, token, context);
     }
   }
 

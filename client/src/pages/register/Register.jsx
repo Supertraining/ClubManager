@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { isStrongPassword } from 'validator';
 import { useUserAPI } from '../../hooks/useUserAPI.jsx';
+import { authFormPath } from '../../lib/authLinks';
 import './Register.css';
 import { useClub } from '../../components/club/useClub';
 import { userStore as useUserStore } from '../../stores';
@@ -90,7 +91,7 @@ const Register = () => {
             Te enviamos un email de confirmación. Hacé click en el link para
             confirmar tu correo. Después podés sumarte al club.
           </p>
-          <a href='/reenviar-confirmacion'>Solicitar otro enlace</a>
+          <a href={authFormPath('/reenviar-confirmacion')}>Solicitar otro enlace</a>
           <Link to='/login?next=/register' className='btn btn--primary btn--block btn--lg btn--pill'>
             Ir a iniciar sesión
           </Link>

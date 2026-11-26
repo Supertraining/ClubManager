@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { useForm } from 'react-hook-form';
 import { publishSessionChange } from '../../lib/session';
 import { authApi } from '../../lib/apiClient';
-import { authError, authReturn, passwordRules } from '../../lib/authLinks';
+import { authDestination, authError, authFormPath, authReturn, passwordRules } from '../../lib/authLinks';
 import '../login/Login.css';
 
 const forms = {
@@ -27,7 +27,7 @@ export default function AuthLinkPage({ mode }) {
 
   const submit = async ({ email, password }) => {
     try {
-      await authApi.post(endpoint, consumesLink ? { token, password } : { email });
+      await authApi.post(endpoint, consumesLink ? { token, password } : { email, returnTo: authDestination() });
       if (mode === 'reset') publishSessionChange();
       setDone(true);
       setToken(null);
@@ -52,7 +52,7 @@ export default function AuthLinkPage({ mode }) {
             <small>{passwordRules.title}</small></label>}
           <button type='submit' className='btn btn--primary btn--pill' disabled={isSubmitting}>{action}</button>
         </form>)}
-      {consumesLink && !done && <a href={mode === 'confirm' ? '/reenviar-confirmacion' : '/recuperar-clave'}>Solicitar otro enlace</a>}
+      {consumesLink && !done && <a href={authFormPath(mode === 'confirm' ? '/reenviar-confirmacion' : '/recuperar-clave')}>Solicitar otro enlace</a>}
       <a className='btn btn--ghost btn--pill' href={authReturn()}>Volver al acceso</a>
     </section>
   </main>;

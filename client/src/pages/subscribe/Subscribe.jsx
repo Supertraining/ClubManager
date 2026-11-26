@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { changeIdentity } from '../../lib/session';
 import { authApi, billingClient, privateAuth } from '../../lib/apiClient';
-import { authError, rememberAuthReturn, passwordRules } from '../../lib/authLinks';
+import { authError, authFormPath, passwordRules } from '../../lib/authLinks';
 import { userStore } from '../../stores';
 import './Subscribe.css';
 
@@ -66,8 +66,7 @@ export default function Subscribe() {
 
   const signIn = ({ email, password, firstName, lastName, age, phone }) => run(async () => {
     if (creatingAccount) {
-      await authApi.post('/register', { email, password, firstName, lastName, age: Number(age), phone });
-      rememberAuthReturn();
+      await authApi.post('/register', { email, password, firstName, lastName, age: Number(age), phone, returnTo: '/contratar' });
       setCreatingAccount(false);
       setFeedback({ text: 'Revisá tu correo para confirmar la cuenta. Después ingresá para crear tu club.' });
     } else {
@@ -148,8 +147,8 @@ export default function Subscribe() {
               <label>Edad<input className='input' type='number' required min={12} max={99} {...account.register('age')} /></label>
               <label>Teléfono<input className='input' type='tel' required maxLength={40} autoComplete='tel' {...account.register('phone')} /></label>
             </>}
-            <a href='/recuperar-clave' onClick={rememberAuthReturn}>Olvidé mi contraseña</a>
-            <a href='/reenviar-confirmacion' onClick={rememberAuthReturn}>Reenviar confirmación</a>
+            <a href={authFormPath('/recuperar-clave')}>Olvidé mi contraseña</a>
+            <a href={authFormPath('/reenviar-confirmacion')}>Reenviar confirmación</a>
             <button className='btn btn--primary' disabled={busy}>{creatingAccount ? 'Crear cuenta' : 'Ingresar'}</button>
             <button className='btn btn--ghost' type='button' onClick={() => setCreatingAccount(!creatingAccount)}>
               {creatingAccount ? 'Ya tengo cuenta' : 'Crear una cuenta'}

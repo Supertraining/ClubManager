@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { useUserAPI } from '../../hooks/useUserAPI.jsx';
 import Logo from '../../components/ui/Logo/Logo';
 import './Login.css';
-import { rememberAuthReturn } from '../../lib/authLinks';
+import { authFormPath } from '../../lib/authLinks';
 import { safeClubReturn } from '../../lib/clubRoute';
 
 const Login = () => {
@@ -92,8 +92,8 @@ const Login = () => {
               )}
             </button>
           </form>
-          <a href='/recuperar-clave' onClick={rememberAuthReturn}>Olvidé mi contraseña</a>
-          <a href='/reenviar-confirmacion' onClick={rememberAuthReturn}>Reenviar confirmación</a>
+          <a href={authFormPath('/recuperar-clave')}>Olvidé mi contraseña</a>
+          <a href={authFormPath('/reenviar-confirmacion')}>Reenviar confirmación</a>
 
           <div className='auth-card__divider'>
             <span>¿Sos nuevo en el club?</span>

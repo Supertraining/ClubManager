@@ -207,6 +207,46 @@ suite('Auth session', function () {
     assert.equal((await call('/auth/session', undefined, { cookie: cookieValue(replacement) })).status, 200);
   });
 
+  it('includes the requested client destination on registration, resend and recovery mail', async () => {
+    const account = identity();
+    const club = '/clubes/club-invitacion/login';
+    const lastLink = () => new URL(outbox.findLast(item => item.to === account.email).text.match(/https?:\/\/\S+/)[0]);
+    assert.equal((await call('/auth/register', { ...account, returnTo: club })).status, 202);
+    assert.equal(lastLink().searchParams.get('returnTo'), club);
+    assert.equal((await call('/auth/resend-confirmation', { email: account.email, returnTo: '/contratar' })).status, 202);
+    const confirm = lastLink();
+    assert.equal(confirm.origin, clientOrigin);
+    assert.equal(confirm.pathname, '/confirmar-correo');
+    assert.equal(confirm.searchParams.get('returnTo'), '/contratar');
+    const token = new URLSearchParams(confirm.hash.slice(1)).get('token');
+    assert.equal((await call('/auth/confirm-email', { token })).status, 204);
+    assert.equal((await call('/auth/password/forgot', { email: account.email, returnTo: club })).status, 202);
+    assert.equal(lastLink().pathname, '/restablecer-clave');
+    assert.equal(lastLink().searchParams.get('returnTo'), club);
+    const sent = outbox.length;
+    for (const route of ['/auth/register','/auth/resend-confirmation','/auth/password/forgot']) {
+      for (const returnTo of ['https://outside.example.test','//outside.example.test','/clubes/../login','/clubes/' + 'a'.repeat(64) + '/login']) {
+        assert.equal((await call(route, { ...account, returnTo })).status, 400);
+      }
+    }
+    assert.equal(outbox.length, sent);
+  });
+
+  it('resets the email account while preserving a different account in the browser', async () => {
+    const account = await verified();
+    const other = await verified();
+    const accountCookie = cookieValue(await login(account));
+    const otherCookie = cookieValue(await login(other));
+    await call('/auth/password/forgot', { email: account.email });
+    const token = emailedToken(account, '/restablecer-clave');
+    const response = await call('/auth/password/reset', { token, password: newPassword }, { cookie: otherCookie });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal((await call('/auth/session', undefined, { cookie: accountCookie })).status, 401);
+    const current = await call('/auth/session', undefined, { cookie: otherCookie });
+    assert.equal((await current.json()).user.email, other.email);
+  });
+
   it('returns the administrator to the requesting club after recovery on another browser', async () => {
     const user = await verified();
     const request = { email: user.email, clubSlug: 'club-invitacion' };

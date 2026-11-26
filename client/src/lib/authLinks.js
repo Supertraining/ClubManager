@@ -12,17 +12,29 @@ export function authError(error, fallback) {
   return typeof detail === 'string' && error.response.status < 500 ? detail : fallback;
 }
 
-// Only the local destination is remembered, so links can open in another tab.
-export function rememberAuthReturn() {
-  const path = location.pathname.replace(/\/$/, '') === '/contratar' ? '/contratar' : clubPath('/login');
-  try { localStorage.setItem('native-auth-return', path); } catch { /* Storage is optional. */ }
+const maxClubLoginPath = '/clubes/'.length + 63 + '/login'.length;
+
+function allowedDestination(path) {
+  if (path === '/contratar' || path === '/login') return path;
+  if (path?.length <= maxClubLoginPath && /^\/clubes\/[a-z0-9]+(?:-[a-z0-9]+)*\/login$/.test(path)) return path;
+  return '/login';
+}
+
+export function authDestination() {
+  const path = location.pathname.replace(/\/$/, '');
+  if (Object.hasOwn(authPages, path)) {
+    return allowedDestination(new URLSearchParams(location.search).get('returnTo'));
+  }
+  return allowedDestination(path === '/contratar' ? path : clubPath('/login'));
+}
+
+export function authFormPath(path) {
+  return path + '?' + new URLSearchParams({ returnTo: authDestination() });
 }
 
 export function authReturn() {
-  let path;
-  try { path = localStorage.getItem('native-auth-return'); } catch { /* Use the public club. */ }
-  if (path === '/contratar') return path;
-  return (/^\/clubes\/[a-z0-9-]+\/login$/.test(path) ? path : '/login') + '?next=/register';
+  const destination = authDestination();
+  return destination === '/contratar' ? destination : destination + '?next=/register';
 }
 
 export const passwordRules = {

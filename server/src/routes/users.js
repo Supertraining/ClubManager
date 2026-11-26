@@ -18,6 +18,7 @@ export default class UserRouter {
         email: body.email ?? body.username, password: body.password,
         firstName: body.firstName ?? body.nombre, lastName: body.lastName ?? body.apellido,
         age: body.age ?? body.edad, phone: body.phone ?? body.telefono,
+        returnTo: body.returnTo ?? (req.baseUrl.startsWith('/clubs/') ? '/clubes/' + req.club.slug + '/login' : undefined),
       };
       return req.app.locals.authRouter(req, res, next);
     };
