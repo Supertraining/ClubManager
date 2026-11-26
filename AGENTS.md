@@ -12,8 +12,8 @@ Datos reales del club (no inventar nada nuevo): Av. Dr. A. Sabin 1751, B1886 GBA
 
 | Ruta | Qué es | Stack |
 |---|---|---|
-| `client/` | App del socio (reservas, actividades, cuenta) | React **19**, Vite 4, zustand 5, React Router 6, Supabase auth |
-| `admin/` | Panel de administración del club | React **18**, Vite 4, zustand 5, React Router 6, Supabase auth |
+| `client/` | App del socio (reservas, actividades, cuenta) | React **19**, Vite 4, zustand 5, React Router 6, sesión por cookie |
+| `admin/` | Panel de administración del club | React **18**, Vite 4, zustand 5, React Router 6, sesión por cookie |
 | `server/` | API REST, sesiones por cookie y PostgreSQL | Node, Express 4, express-validator, winston, nodemailer |
 | `migracion/` | Migración MongoDB → Supabase (SQL + ETL) | SQL (PL/pgSQL), Node |
 | `docs/` | Specs de diseño y decisiones | Markdown |
@@ -43,9 +43,9 @@ cd admin && npm run lint
 
 ## Configuración
 
-- `client/.env` y `admin/.env` — solo variables `VITE_*` (Vite no expone el resto). `VITE_BACKEND_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+- Los portales llaman a `/api` en su propio origen. Vite quita ese prefijo y reenvía a `127.0.0.1:8080`. Producción requiere un proxy equivalente. `VITE_ADMIN_URL` es opcional en el cliente para enlazar al panel después de la contratación.
 - `server/src/config/.env.dev` (dev) o `.env` (prod) — se cargan con `process.loadEnvFile()` según `NODE_ENV` si el archivo existe. El servidor también acepta las variables de su proceso. Ejemplos en `server/src/config/.env.example`.
-- **Nunca commitear `.env` / `.env.dev` / `.env.production`.** La `anon key` sí es pública por diseño (viaja al browser); la `service role key` es el secreto crítico y solo vive en el server.
+- **Nunca commitear `.env` / `.env.dev` / `.env.production`.**
 
 ## Autenticación
 
@@ -53,7 +53,7 @@ Express requiere `DATABASE_URL` con el rol `clubmanager_runtime` y valida el esq
 
 La API nativa exige el origen exacto del cliente o del panel para cada escritura. En desarrollo lee `CLIENT_DEV_URL` y `ADMIN_DEV_URL`. En producción lee las variantes `*_PROD_URL`, que requieren HTTPS. El correo de confirmación o recuperación abre el cliente. La cookie `clubmanager_session` es host-only, HttpOnly y SameSite=Lax. Para desarrollo, cada frontend debe llamar a la API con su mismo hostname.
 
-El login y el registro históricos bajo `/users` y `/clubs/:clubSlug/users` aceptan también los campos de los formularios antiguos. El registro requiere verificación de correo. El login entrega la cookie y `{ user: { id, email } }`. El alta de membresía es explícita en el club seleccionado. Cada solicitud privada verifica la sesión y la membresía activa del club. La autorización de la base usa el actor y el club de la transacción. Los portales se adaptan a esta API en una etapa posterior de la migración local.
+El login y el registro históricos bajo `/users` y `/clubs/:clubSlug/users` aceptan también los campos de los formularios antiguos. El registro requiere verificación de correo. El login entrega la cookie y `{ user: { id, email } }`. El alta de membresía es explícita en el club seleccionado. Cada solicitud privada verifica la sesión y la membresía activa del club. La autorización de la base usa el actor y el club de la transacción. Los portales restauran la sesión con `GET /auth/session` y consultan la membresía en `/clubs/:clubSlug/users/me`. Un 403 conserva la identidad global. Los enlaces de correo abren `/confirmar-correo` o `/restablecer-clave` en el cliente.
 
 ## Data model
 
@@ -113,7 +113,7 @@ Prohibiciones vinculantes: sin glassmorphism decorativo, sin gradientes sobre te
 - CSS co-localizado: `Foo.jsx` + `Foo.css` en la misma carpeta. Nada de `.css` central salvo `styles/`.
 - `components/` agrupa por feature (`components/booking/`, `components/activities/`), `pages/` por ruta.
 - Un componente parametrizable antes que N casi idénticos — así se colapsaron 4 páginas de cancha en `CourtPage`.
-- Estado remoto en `hooks/use*API.jsx` (axios). Estado global en `stores/` (zustand). Sesión de Supabase en `lib/supabaseClient.js` — es un singleton, no lo re-instanciar.
+- Estado remoto en `hooks/use*API.jsx` (axios). Estado global en `stores/` (zustand). Las instancias HTTP de `lib/apiClient.js` adjuntan la cookie. La identidad visible se conserva en memoria.
 - Forms con `react-hook-form`; feedback con `react-toastify` (`ToastContainer` ya está en `App.jsx`).
 - Mobile-first siempre. Touch target ≥ 44×44px. Todo icono interactivo lleva `aria-label`.
 
@@ -136,7 +136,6 @@ Todo el copy de cara al usuario es **español rioplatense en voseo** ("reservá"
 - **SQL base duplicado**. Los scripts `01` a `05` de `migracion/01_database/` son copias de `server/supabase/`. Las migraciones incrementales se mantienen en `server/supabase/migrations/`.
 - **`admin` no fue reestructurado** como `client`: conserva el árbol anidado viejo (`components/courts/pages/football/`, `components/activities/components/activityCard/`). Cualquier component nuevo en admin debería seguir el patrón de `client`, no el legado.
 - **`admin/src/components/oldReservesDeleted/`** es código muerto. No reanimar sin saber por qué se borró.
-- `client/.env.example` tiene una `anon key` real apuntando a un proyecto real. Es pública por diseño, pero conviene dejarla como placeholder como en `admin/.env.example`.
 - `client/package.json` declara `@types/react` 18 con React 19. Los tipos no matchean; si aparecen errores de tipos, es por ahí.
 - `client` usa `babel-plugin-react-compiler` con `target: '19'`. Un componente que no compila puede fallar solo en runtime: probar en dev, no asumir.
 - **El stack de `client` es React 19, pero varias libs se declaraban para React 18.** Ya se resolvieron (`react-toastify` 11, `react-hook-form` 7.89, y se sacaron `react-bootstrap` / `react-intersection-observer` / `million` por no usarse). Si `npm install` tira `ERESOLVE`, el problema casi siempre es un peer de React 18 colgado. No lo esquives con `--legacy-peer-deps`: subí la dependencia o borrala si no se usa.

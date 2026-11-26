@@ -3,7 +3,7 @@ import { useNotifications } from './useNotifications';
 import { useAxiosInstance } from './useAxiosInstance';
 
 /**
- * useCourtAPI — Supabase edition.
+ * useCourtAPI.
  *
  * All calls go to the Express backend. The backend's `/courts/:name` endpoint
  * returns reservations keyed by weekday (0..6) to keep backward compat with

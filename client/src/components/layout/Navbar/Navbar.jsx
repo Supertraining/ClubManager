@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import PropTypes from 'prop-types';
 import { Link, NavLink } from 'react-router-dom';
 import Logo from '../../ui/Logo/Logo';
 import './Navbar.css';
@@ -18,7 +17,7 @@ const NAV_LINKS = [
   { hash: '#contacto',    label: 'Contacto' },
 ];
 
-const Navbar = ({ authReady }) => {
+const Navbar = () => {
   const { club } = useClub();
   const user = useUserStore((s) => s.user?.user);
   const { closeSession } = useUserAPI();
@@ -53,7 +52,7 @@ const Navbar = ({ authReady }) => {
         </nav>
 
         <div className='app-navbar__actions'>
-          {authReady && (user ? (
+          {user ? (
             <>
               <NavLink to='/account' aria-label='Mi cuenta' className='btn btn--ghost btn--sm app-navbar__cta-ghost'>
                 <i className='bi bi-person-circle' aria-hidden='true'></i>
@@ -74,7 +73,7 @@ const Navbar = ({ authReady }) => {
               <i className='bi bi-person-circle' aria-hidden='true'></i>
               <span>Iniciar sesión</span>
             </NavLink>
-          ))}
+          )}
           <Link to='/reserves' aria-label='Reservar' className='btn btn--primary btn--sm btn--pill app-navbar__cta-primary'>
             <i className='bi bi-calendar2-week' aria-hidden='true'></i>
             <span>Reservar</span>
@@ -84,7 +83,5 @@ const Navbar = ({ authReady }) => {
     </header>
   );
 };
-
-Navbar.propTypes = { authReady: PropTypes.bool.isRequired };
 
 export default Navbar;

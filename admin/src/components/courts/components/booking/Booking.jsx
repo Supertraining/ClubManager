@@ -28,7 +28,6 @@ const Booking = ({ setCourt, court }) => {
 
   const {
     user: { user: admin },
-    updateUser,
   } = userStore();
 
   const { notify, notifySuccess, notifyWarning } = useNotifications();
@@ -79,9 +78,6 @@ const Booking = ({ setCourt, court }) => {
       reFetch();
 
       notifySuccess("Reserva Eliminada");
-      if (username === admin.username) {
-        updateUser();
-      }
     } catch (error) {
       notifyWarning("Hubo un problema, por favor intente nuevamente mas tarde");
     }

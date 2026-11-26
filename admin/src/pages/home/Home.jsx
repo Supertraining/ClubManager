@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Events, Main, Menu, OldReservesDeleted, GetAllUsers, CreateActivity, GetAllActivities, UpdateActivities } from '../../components';
 import { useNotifications, useAxiosInstance, useReservesAPI, useUserAPI, useCourtAPI } from '../../hooks';
 import { userStore } from '../../stores';
-import { supabase } from '../../lib/supabaseClient';
+import { readSession } from '../../lib/apiClient';
 import { useClub } from '../../components/club/useClub';
 import ClubCourts from '../../components/courts/ClubCourts';
 import ClubSettings from '../clubSettings/ClubSettings';
@@ -35,14 +35,14 @@ export default function Home() {
     const query = new AbortController();
     const load = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const identity = await readSession(query.signal);
         if (query.signal.aborted) return;
-        if (!session) { setAccess('signed-out'); return; }
+        userStore.getState().setIdentity(identity);
+        if (!identity) { setAccess('signed-out'); return; }
         const { data: profile } = await axios.get('/users/me', { signal: query.signal });
         if (query.signal.aborted) return;
         if (profile.isAdmin) {
-          const { setUser, ACTIONS } = userStore.getState();
-          setUser({ type: ACTIONS.LOGIN_SUCCESS, payload: profile });
+          userStore.getState().setProfile(profile);
         }
         setAccess(profile.isAdmin ? 'allowed' : 'denied');
       } catch (error) {

@@ -1,39 +1,24 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabaseClient';
+import { authApi } from '../lib/apiClient';
 import { useNotifications } from './useNotifications';
 import { useAxiosInstance } from './useAxiosInstance';
 import { userStore } from '../stores';
 
-/**
- * useUserAPI — Supabase edition (admin).
- *
- * The admin app signs users in with Supabase Auth, then uses the
- * access_token to call the Express backend. The backend's `isAdmin`
- * middleware (via `verifyAccessToken`) enforces admin-only endpoints.
- */
 export const useUserAPI = () => {
   const { notifyWarning } = useNotifications();
   const axios = useAxiosInstance();
-  const { setUser, ACTIONS } = userStore((s) => s);
+  const setIdentity = userStore(state => state.setIdentity);
+  const setProfile = userStore(state => state.setProfile);
   const navigate = useNavigate();
 
   const userLogin = useCallback(async ({ username, password }) => {
-    setUser({ type: ACTIONS.LOGIN_START });
-    const { error } = await supabase.auth.signInWithPassword({
-      email: String(username).trim().toLowerCase(),
-      password,
-    });
-    if (error) {
-      setUser({ type: ACTIONS.LOGIN_FAILURE, payload: error.message });
-      notifyWarning('Email o contraseña incorrectos.');
-      throw error;
-    }
+    const { data } = await authApi.post('/login', { email: username, password });
+    setIdentity(data.user);
     const { data: profile } = await axios.get('/users/me');
     if (!profile.isAdmin) throw Object.assign(new Error('Tu cuenta no administra este club.'), { status: 403 });
-    setUser({ type: ACTIONS.LOGIN_SUCCESS, payload: profile });
-    return profile;
-  }, [axios, setUser, ACTIONS, notifyWarning]);
+    setProfile(profile);
+  }, [axios, setIdentity, setProfile]);
 
   const getAllUsers = useCallback(async () => {
     try {
@@ -61,14 +46,6 @@ export const useUserAPI = () => {
     return data;
   }, [axios]);
 
-  const updateUsersPassword = useCallback(async (targetUser, newPassword) => {
-    try {
-      await axios.put('/users/update', { _id: targetUser.id, password: newPassword });
-    } catch (error) {
-      notifyWarning(`Hubo un problema: ${error?.response?.data?.message || error.message}`);
-    }
-  }, [axios, notifyWarning]);
-
   const deleteUserById = useCallback(async (id) => {
     try {
       await axios.delete(`/users/eliminar/${id}`);
@@ -80,17 +57,20 @@ export const useUserAPI = () => {
   }, [axios, notifyWarning]);
 
   const closeSession = useCallback(async () => {
-    await supabase.auth.signOut();
-    setUser({ type: ACTIONS.LOGOUT });
-    navigate('/login');
-  }, [setUser, ACTIONS, navigate]);
+    try {
+      await authApi.post('/logout');
+      setIdentity(null);
+      navigate('/login', { replace: true });
+    } catch {
+      notifyWarning('No pudimos cerrar la sesión. Volvé a intentarlo.');
+    }
+  }, [setIdentity, navigate, notifyWarning]);
 
   return {
     userLogin,
     getAllUsers,
     getUserById,
     updateUserById,
-    updateUsersPassword,
     deleteUserById,
     closeSession,
   };

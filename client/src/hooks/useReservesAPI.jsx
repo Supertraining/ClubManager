@@ -2,13 +2,8 @@ import { useCallback } from 'react';
 import { useNotifications } from './useNotifications';
 import { useAxiosInstance } from './useAxiosInstance';
 
-/**
- * useReservesAPI — Supabase edition.
- *
- * Reservations now live in their own table; the server's POST /courts/reserve
- * is backed by the `create_reservation` RPC which enforces RLS + the EXCLUDE
- * constraint that prevents double-booking.
- */
+import { authError } from '../lib/authLinks';
+
 export const useReservesAPI = () => {
   const { notifyWarning, notifySuccess } = useNotifications();
   const axios = useAxiosInstance();
@@ -33,9 +28,6 @@ export const useReservesAPI = () => {
    */
   const createReserve = useCallback(async (courtName, date, initialTime, finalTime, permanent = false) => {
     try {
-      // The server rebuilds the timestamptz range from these three fields and
-      // derives weekday / reservation_date itself (see create_reservation in
-      // 03_rpc.sql), so nothing else needs to be sent.
       const { data } = await axios.put('/courts/reserve', {
         name: courtName,
         selectedDates: {
@@ -47,10 +39,11 @@ export const useReservesAPI = () => {
       });
       notifySuccess('Reserva confirmada');
       return data;
-    } catch {
+    } catch (error) {
+      notifyWarning(authError(error, 'No pudimos guardar la reserva. Volvé a consultar los horarios.'));
       return null;
     }
-  }, [axios, notifySuccess]);
+  }, [axios, notifySuccess, notifyWarning]);
 
   // No dispara toast de éxito: el copy depende del contexto ("se liberó tu
   // turno" en Mi cuenta, otra cosa en el panel), y así una sola llamada no

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { API_BASE, supabase } from '../../lib/supabaseClient';
+import { authApi, billingClient } from '../../lib/apiClient';
+import { authError, rememberAuthReturn, passwordRules } from '../../lib/authLinks';
+import { userStore } from '../../stores';
 import './Subscribe.css';
 
-const base = API_BASE.replace(/\/$/, '') + '/billing';
 const adminOrigin = import.meta.env.VITE_ADMIN_URL;
 const states = { pending: 'Pendiente de pago', active: 'Activo', past_due: 'Período vencido', cancelled: 'Cancelado', expired: 'Borrador vencido' };
 
@@ -19,27 +20,11 @@ function adminLoginUrl(slug) {
   return null;
 }
 
-async function billing(path, { token, body, method = 'GET', signal } = {}) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal,
-  });
-  if (!response.ok) {
-    const detail = response.status < 500 ? await response.text() : '';
-    throw new Error(detail || 'No pudimos completar la operación. Probá de nuevo.');
-  }
-  return response.json();
-}
-
 export default function Subscribe() {
   const [offer, setOffer] = useState(null);
-  const [session, setSession] = useState(undefined);
-  const [contracts, setContracts] = useState([]);
+  const identity = userStore(state => state.user.user);
+  const setIdentity = userStore(state => state.setIdentity);
+  const [contracts, setContracts] = useState({ owner: null, data: [] });
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -48,25 +33,23 @@ export default function Subscribe() {
   const [pendingPayment, setPendingPayment] = useState(null);
   const account = useForm();
   const draft = useForm({ defaultValues: { name: '' } });
-  const token = session?.access_token;
-  const userId = session?.user?.id;
+  const userId = identity?.id;
 
   useEffect(() => {
     const controller = new AbortController();
-    billing('/offer', { signal: controller.signal }).then(setOffer).catch(error => {
-      if (!controller.signal.aborted) setFeedback({ error: true, text: error.message });
+    billingClient.get('/offer', { signal: controller.signal }).then(({ data }) => setOffer(data)).catch(error => {
+      if (!controller.signal.aborted) setFeedback({ error: true, text: authError(error, 'No pudimos consultar la contratación. Volvé a intentarlo.') });
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setSession(session));
-    return () => { controller.abort(); subscription.unsubscribe(); };
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    if (token && offer?.available) billing('/clubs', { token, signal: controller.signal })
-      .then(data => setContracts({ owner: userId, data }))
-      .catch(error => { if (!controller.signal.aborted) setFeedback({ error: true, text: error.message }); });
+    if (userId && offer?.available) billingClient.get('/clubs', { signal: controller.signal })
+      .then(({ data }) => setContracts({ owner: userId, data }))
+      .catch(error => { if (!controller.signal.aborted) setFeedback({ error: true, text: authError(error, 'No pudimos consultar la contratación. Volvé a intentarlo.') }); });
     return () => controller.abort();
-  }, [token, userId, offer?.available]);
+  }, [userId, offer?.available]);
 
   const run = useCallback(async (callback) => {
     setBusy(true);
@@ -74,24 +57,33 @@ export default function Subscribe() {
     try {
       await callback();
     } catch (error) {
-      setFeedback({ error: true, text: error.message });
+      setFeedback({ error: true, text: authError(error, 'No pudimos completar la operación. Volvé a intentarlo.') });
     } finally {
       setBusy(false);
     }
   }, []);
 
-  const signIn = ({ email, password }) => run(async () => {
+  const signIn = ({ email, password, firstName, lastName, age, phone }) => run(async () => {
     if (creatingAccount) {
-      const result = await supabase.auth.signUp({
-        email, password, options: { emailRedirectTo: window.location.origin + '/contratar' },
-      });
-      if (result.error) throw result.error;
-      if (!result.data.session) setFeedback({ text: 'Revisá tu correo para confirmar la cuenta.' });
+      await authApi.post('/register', { email, password, firstName, lastName, age: Number(age), phone });
+      rememberAuthReturn();
+      setCreatingAccount(false);
+      setFeedback({ text: 'Revisá tu correo para confirmar la cuenta. Después ingresá para crear tu club.' });
     } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
+      const { data } = await authApi.post('/login', { email, password });
+      setIdentity(data.user);
     }
     account.reset();
+  });
+
+  const logout = () => run(async () => {
+    await authApi.post('/logout');
+    setIdentity(null);
+    setContracts({ owner: null, data: [] });
+    setPendingPayment(null);
+    setAttempt(null);
+    setCancelId(null);
+    draft.reset();
   });
 
   const storeContract = contract => {
@@ -105,7 +97,7 @@ export default function Subscribe() {
     const signature = JSON.stringify([userId, name.trim()]);
     const requestId = attempt?.signature === signature ? attempt.id : crypto.randomUUID();
     setAttempt({ signature, id: requestId });
-    const created = await billing('/clubs', { token, method: 'POST', body: { name, requestId } });
+    const { data: created } = await billingClient.post('/clubs', { name, requestId });
     storeContract(created);
     setAttempt(null);
     draft.reset();
@@ -123,9 +115,8 @@ export default function Subscribe() {
   const change = (contract, action) => run(async () => {
     const paymentId = pendingPayment?.clubId === contract.clubId ? pendingPayment.id : crypto.randomUUID();
     if (action === 'simulate-payment') setPendingPayment({ clubId: contract.clubId, id: paymentId });
-    const updated = await billing('/clubs/' + contract.clubId + '/' + action, {
-      token, method: 'POST', body: action === 'simulate-payment' ? { paymentId } : {},
-    });
+    const { data: updated } = await billingClient.post('/clubs/' + contract.clubId + '/' + action,
+      action === 'simulate-payment' ? { paymentId } : {});
     storeContract(updated);
     if (action === 'simulate-payment') setPendingPayment(null);
     setCancelId(null);
@@ -142,12 +133,21 @@ export default function Subscribe() {
       {offer?.available === false && <p>La contratación todavía no está disponible.</p>}
       {offer?.available && <>
         <p>Oferta de prueba de {money(offer.amountMinor, offer.currency)} al mes. Los pagos de esta demo son simulados.</p>
-        {session === undefined ? <p role='status'>Comprobando la sesión…</p> : !session
+        {!identity
           ? <form className='subscribe__form' onSubmit={account.handleSubmit(signIn)}>
             <h2>{creatingAccount ? 'Creá tu cuenta' : 'Iniciá sesión'}</h2>
             <label>Correo<input className='input' type='email' required autoComplete='email' {...account.register('email')} /></label>
-            <label>Contraseña<input className='input' type='password' required minLength={6}
+            <label>Contraseña<input className='input' type='password' required {...(creatingAccount ? passwordRules : {})}
               autoComplete={creatingAccount ? 'new-password' : 'current-password'} {...account.register('password')} /></label>
+            {creatingAccount && <>
+              <small>{passwordRules.title}</small>
+              <label>Nombre<input className='input' required maxLength={80} autoComplete='given-name' {...account.register('firstName')} /></label>
+              <label>Apellido<input className='input' required maxLength={80} autoComplete='family-name' {...account.register('lastName')} /></label>
+              <label>Edad<input className='input' type='number' required min={12} max={99} {...account.register('age')} /></label>
+              <label>Teléfono<input className='input' type='tel' required maxLength={40} autoComplete='tel' {...account.register('phone')} /></label>
+            </>}
+            <a href='/recuperar-clave' onClick={rememberAuthReturn}>Olvidé mi contraseña</a>
+            <a href='/reenviar-confirmacion' onClick={rememberAuthReturn}>Reenviar confirmación</a>
             <button className='btn btn--primary' disabled={busy}>{creatingAccount ? 'Crear cuenta' : 'Ingresar'}</button>
             <button className='btn btn--ghost' type='button' onClick={() => setCreatingAccount(!creatingAccount)}>
               {creatingAccount ? 'Ya tengo cuenta' : 'Crear una cuenta'}
@@ -155,7 +155,7 @@ export default function Subscribe() {
           </form>
           : <>
             <button className='btn btn--ghost' type='button' disabled={busy}
-              onClick={() => run(async () => { const { error } = await supabase.auth.signOut(); if (error) throw error; })}>Cerrar sesión</button>
+              onClick={logout}>Cerrar sesión</button>
             <form className='subscribe__form' onSubmit={draft.handleSubmit(createDraft)}>
               <h2>Creá tu club</h2>
               <label>Nombre del club

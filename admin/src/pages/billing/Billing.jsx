@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useAxiosInstance } from '../../hooks/useAxiosInstance';
 import { useClub } from '../../components/club/useClub';
-import { API_BASE } from '../../lib/supabaseClient';
-
-const base = API_BASE.replace(/\/$/, '') + '/billing';
+import { billingClient as api } from '../../lib/apiClient';
 
 export default function Billing() {
   const { club } = useClub();
-  const api = useAxiosInstance(base);
   const [contract, setContract] = useState(undefined);
   const [failed, setFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -27,7 +23,7 @@ export default function Billing() {
     }
     load();
     return () => controller.abort();
-  }, [api, club.slug]);
+  }, [club.slug]);
 
   async function cancel() {
     setBusy(true);

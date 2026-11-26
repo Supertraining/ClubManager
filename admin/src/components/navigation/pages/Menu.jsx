@@ -178,8 +178,8 @@ export const Menu = ({
                   className='btn btn-danger col-12 d-flex justify-content-center align-items-center'
                   onClick={handleCloseSession}>
                   Cerrar sesión
-                  <i className='bi bi-arrow-bar-right'></i>
-                  <i className='bi bi-door-open text-light fs-5'></i>
+                  <i className='bi bi-arrow-bar-right' aria-hidden='true'></i>
+                  <i className='bi bi-door-open text-light fs-5' aria-hidden='true'></i>
                 </button>
               </li>
             </ul>
@@ -196,4 +196,3 @@ Menu.propTypes = {
   handleCloseSession: PropTypes.func,
   handleMenuClick: PropTypes.func,
 };
-

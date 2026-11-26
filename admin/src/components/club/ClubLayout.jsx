@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { API_BASE } from '../../lib/supabaseClient';
+import { API_BASE } from '../../lib/apiClient';
 import { clubApi } from '../../lib/clubRoute';
 import { ClubContext } from './useClub';
 

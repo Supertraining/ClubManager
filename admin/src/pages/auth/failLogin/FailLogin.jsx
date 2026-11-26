@@ -1,26 +1,15 @@
-import './failLogin.css'
-import { Link } from 'react-router-dom'
+import './failLogin.css';
+import { Link } from 'react-router-dom';
+import { useUserAPI } from '../../../hooks';
 
-const FailLogin = () => {
-  return (
-    <div className='col-12 d-flex justify-content-center align-items-center failLogin-container'>
-
-      <div className="alert alert-danger col-4 m-auto d-flex flex-column text-center p-5" role="alert">
-        <strong>USUARIO NO AUTORIZADO</strong>
-
-        <div className='d-flex flex-column my-4'>
-            Haga Click
-          <Link to="/login" className="btn btn-outline-primary my-2">
-            aquí
-          </Link>
-          para ingresar con sus credenciales
-        </div>
-
-      </div>
-
-    </div>
-
-  )
+export default function FailLogin() {
+  const { closeSession } = useUserAPI();
+  return <main className='col-12 d-flex justify-content-center align-items-center failLogin-container'>
+    <section className='alert alert-danger m-auto d-flex flex-column text-center p-5'>
+      <h1>Tu cuenta no administra este club.</h1>
+      <p>Podés ingresar con una cuenta administradora o cerrar tu sesión.</p>
+      <Link to='/login' className='btn btn-outline-primary my-2'>Ingresar con otra cuenta</Link>
+      <button className='btn btn-outline-secondary' onClick={closeSession}>Cerrar sesión</button>
+    </section>
+  </main>;
 }
-
-export default FailLogin

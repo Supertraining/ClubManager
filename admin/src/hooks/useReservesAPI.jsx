@@ -3,7 +3,7 @@ import { useNotifications } from './useNotifications';
 import { useAxiosInstance } from './useAxiosInstance';
 
 /**
- * useReservesAPI (admin) — Supabase edition.
+ * useReservesAPI (admin).
  *
  * Admins can create a reservation on behalf of any user. The server's
  * `create_reservation` RPC accepts (court_id, start, end, permanent, info)

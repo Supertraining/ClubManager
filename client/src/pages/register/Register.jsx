@@ -90,7 +90,8 @@ const Register = () => {
             Te enviamos un email de confirmación. Hacé click en el link para
             confirmar tu correo. Después podés sumarte al club.
           </p>
-          <Link to='/login' className='btn btn--primary btn--block btn--lg btn--pill'>
+          <a href='/reenviar-confirmacion'>Solicitar otro enlace</a>
+          <Link to='/login?next=/register' className='btn btn--primary btn--block btn--lg btn--pill'>
             Ir a iniciar sesión
           </Link>
         </div>
