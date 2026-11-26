@@ -16,20 +16,37 @@ export async function readSession(signal) {
 }
 
 let redirecting = false;
+function navigateOnce(destination) {
+  if (!redirecting) {
+    redirecting = true;
+    if (destination) location.replace(destination);
+    else location.reload();
+  }
+}
+
 function scopedApi(baseURL) {
   const api = axios.create({ baseURL, withCredentials: true });
   api.interceptors.request.use(config => {
-    config.sessionVersion = userStore.getState().sessionVersion;
-    return config;
-  }, undefined, { synchronous: true });
-  api.interceptors.response.use(undefined, error => {
     const state = userStore.getState();
-    if (error.response?.status === 401 && error.config.sessionVersion === state.sessionVersion) {
-      state.setIdentity(null);
-      const destination = clubPath('/login');
-      if (!redirecting && location.pathname !== destination && location.pathname.replace(/\/$/, '') !== '/contratar') {
-        redirecting = true;
-        location.replace(destination);
+    const id = state.user.user?.id;
+    if (!id && !config.publicRead) throw new Error('Comprobá tu sesión antes de continuar.');
+    config.headers['X-Expected-User-Id'] = id || 'guest';
+    config.sessionVersion = state.sessionVersion;
+    return config;
+  }, error => { throw error; }, { synchronous: true });
+  api.interceptors.response.use(response => {
+    if (!response.config.publicRead && response.config.sessionVersion !== userStore.getState().sessionVersion) {
+      throw new axios.CanceledError('Cambió la sesión.');
+    }
+    return response;
+  }, error => {
+    const state = userStore.getState();
+    if (error.config?.sessionVersion === state.sessionVersion) {
+      if (error.response?.status === 412) navigateOnce();
+      if (error.response?.status === 401 && !error.config.checkPassword) {
+        state.setSession(null);
+        const destination = clubPath('/login');
+        if (location.pathname !== destination && location.pathname.replace(/\/$/, '') !== '/contratar') navigateOnce(destination);
       }
     }
     return Promise.reject(error);
@@ -37,5 +54,6 @@ function scopedApi(baseURL) {
   return api;
 }
 
+export const privateAuth = scopedApi(API_BASE + '/auth');
 export const clubClient = scopedApi(clubApi(API_BASE));
 export const billingClient = scopedApi(API_BASE + '/billing');

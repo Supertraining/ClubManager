@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { authApi, billingClient } from '../../lib/apiClient';
+import { changeIdentity } from '../../lib/session';
+import { authApi, billingClient, privateAuth } from '../../lib/apiClient';
 import { authError, rememberAuthReturn, passwordRules } from '../../lib/authLinks';
 import { userStore } from '../../stores';
 import './Subscribe.css';
@@ -23,7 +24,7 @@ function adminLoginUrl(slug) {
 export default function Subscribe() {
   const [offer, setOffer] = useState(null);
   const identity = userStore(state => state.user.user);
-  const setIdentity = userStore(state => state.setIdentity);
+  const sessionStatus = userStore(state => state.sessionStatus);
   const [contracts, setContracts] = useState({ owner: null, data: [] });
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -37,7 +38,7 @@ export default function Subscribe() {
 
   useEffect(() => {
     const controller = new AbortController();
-    billingClient.get('/offer', { signal: controller.signal }).then(({ data }) => setOffer(data)).catch(error => {
+    billingClient.get('/offer', { signal: controller.signal, publicRead: true }).then(({ data }) => setOffer(data)).catch(error => {
       if (!controller.signal.aborted) setFeedback({ error: true, text: authError(error, 'No pudimos consultar la contratación. Volvé a intentarlo.') });
     });
     return () => controller.abort();
@@ -71,14 +72,14 @@ export default function Subscribe() {
       setFeedback({ text: 'Revisá tu correo para confirmar la cuenta. Después ingresá para crear tu club.' });
     } else {
       const { data } = await authApi.post('/login', { email, password });
-      setIdentity(data.user);
+      changeIdentity(data.user);
     }
     account.reset();
   });
 
   const logout = () => run(async () => {
-    await authApi.post('/logout');
-    setIdentity(null);
+    await privateAuth.post('/logout');
+    changeIdentity(null);
     setContracts({ owner: null, data: [] });
     setPendingPayment(null);
     setAttempt(null);
@@ -133,7 +134,8 @@ export default function Subscribe() {
       {offer?.available === false && <p>La contratación todavía no está disponible.</p>}
       {offer?.available && <>
         <p>Oferta de prueba de {money(offer.amountMinor, offer.currency)} al mes. Los pagos de esta demo son simulados.</p>
-        {!identity
+        {sessionStatus === 'error' && <p role='alert'>No pudimos comprobar tu sesión. <button onClick={() => location.reload()}>Reintentar</button></p>}
+        {sessionStatus === 'loading' ? <p role='status'>Comprobando tu sesión…</p> : !identity
           ? <form className='subscribe__form' onSubmit={account.handleSubmit(signIn)}>
             <h2>{creatingAccount ? 'Creá tu cuenta' : 'Iniciá sesión'}</h2>
             <label>Correo<input className='input' type='email' required autoComplete='email' {...account.register('email')} /></label>

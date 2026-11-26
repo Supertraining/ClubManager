@@ -15,7 +15,7 @@ export const useCourtAPI = () => {
 
   const getAllCourts = useCallback(async () => {
     try {
-      const { data } = await axios.get('/courts/');
+      const { data } = await axios.get('/courts/', { publicRead: true });
       return data ?? [];
     } catch (error) {
       notifyWarning(`Hubo un problema: ${error?.response?.data?.message || error.message}`);

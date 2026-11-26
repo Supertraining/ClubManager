@@ -33,7 +33,7 @@ export function authController(service) {
       res.status(204).end();
     },
     async forgot(req, res) {
-      await service.issueLink(req.body.email, 'reset');
+      await service.issueLink(req.body.email, 'reset', { origin: req.get('Origin'), clubSlug: req.body.clubSlug });
       res.sendStatus(202);
     },
     async reset(req, res) {

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi } from '../lib/apiClient';
+import { changeIdentity } from '../lib/session';
+import { authApi, privateAuth } from '../lib/apiClient';
 import { useNotifications } from './useNotifications';
 import { useAxiosInstance } from './useAxiosInstance';
 import { userStore as useUserStore } from '../stores';
@@ -9,20 +10,19 @@ import { authError, rememberAuthReturn } from '../lib/authLinks';
 export const useUserAPI = () => {
   const { notifyWarning, notifyError } = useNotifications();
   const axios = useAxiosInstance();
-  const setIdentity = useUserStore(state => state.setIdentity);
   const setProfile = useUserStore(state => state.setProfile);
   const navigate = useNavigate();
 
   const userLogin = useCallback(async ({ username, password }) => {
     try {
       const { data } = await authApi.post('/login', { email: username, password });
-      setIdentity(data.user);
+      changeIdentity(data.user);
       return data.user;
     } catch (error) {
       notifyWarning(authError(error, 'No pudimos iniciar sesión. Volvé a intentarlo.'));
       throw error;
     }
-  }, [setIdentity, notifyWarning]);
+  }, [notifyWarning]);
 
   const joinClub = useCallback(async () => {
     try {
@@ -90,14 +90,14 @@ export const useUserAPI = () => {
 
   const closeSession = useCallback(async () => {
     try {
-      await authApi.post('/logout');
+      await privateAuth.post('/logout');
     } catch {
       notifyWarning('No pudimos cerrar la sesión. Volvé a intentarlo.');
       return;
     }
-    setIdentity(null);
+    changeIdentity(null);
     navigate('/login', { replace: true });
-  }, [setIdentity, navigate, notifyWarning]);
+  }, [navigate, notifyWarning]);
 
   return {
     userLogin,

@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useUserAPI } from '../../../hooks';
 import { useState } from 'react';
+import { clubBase, clubSlug } from '../../../lib/clubRoute';
 import { authApi } from '../../../lib/apiClient';
 import { useClub } from '../../../components/club/useClub';
 import './login.css';
@@ -20,7 +21,7 @@ export default function Login() {
     setNotice('');
     try {
       if (recovering) {
-        await authApi.post('/password/forgot', { email: credentials.username });
+        await authApi.post('/password/forgot', { email: credentials.username, clubSlug: clubBase ? clubSlug : undefined });
         setNotice('Si el correo tiene una cuenta verificada, vas a recibir el enlace para restablecer la contraseña.');
         return;
       }

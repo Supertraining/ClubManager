@@ -41,7 +41,7 @@ export function createApp({ router, auth = nativeAuthConfig }) {
   app.use(guardOrigin(origins));
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
-  const service = new AuthService(app.locals.authDAO, new UserNotifications(auth.mailer), auth.clientOrigin);
+  const service = new AuthService(app.locals.authDAO, new UserNotifications(auth.mailer), auth);
   app.locals.authRouter = createAuthRouter(service);
   app.use('/auth', app.locals.authRouter);
   app.get('/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));

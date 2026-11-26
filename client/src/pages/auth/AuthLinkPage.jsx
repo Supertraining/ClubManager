@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useForm } from 'react-hook-form';
+import { publishSessionChange } from '../../lib/session';
 import { authApi } from '../../lib/apiClient';
 import { authError, authReturn, passwordRules } from '../../lib/authLinks';
 import '../login/Login.css';
@@ -27,6 +28,7 @@ export default function AuthLinkPage({ mode }) {
   const submit = async ({ email, password }) => {
     try {
       await authApi.post(endpoint, consumesLink ? { token, password } : { email });
+      if (mode === 'reset') publishSessionChange();
       setDone(true);
       setToken(null);
       setMessage(mode === 'confirm' ? 'Correo confirmado. Ya podés iniciar sesión.'

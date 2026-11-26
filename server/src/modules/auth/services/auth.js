@@ -27,10 +27,11 @@ const invalidLogin = () => CustomError.unauthorized('Revisá el correo y la cont
 const invalidLink = () => CustomError.badRequest('El enlace venció o ya se usó. Solicitá uno nuevo.');
 
 export class AuthService {
-  constructor(dao, notifications, clientOrigin) {
+  constructor(dao, notifications, { clientOrigin, adminOrigin }) {
     this.dao = dao;
     this.notifications = notifications;
     this.clientOrigin = clientOrigin;
+    this.adminOrigin = adminOrigin;
   }
 
   async limit(action, ip, email) {
@@ -40,8 +41,11 @@ export class AuthService {
     }
   }
 
-  sendLink(email, purpose, token) {
-    const url = new URL(purpose === 'confirm' ? '/confirmar-correo' : '/restablecer-clave', this.clientOrigin);
+  sendLink(email, purpose, token, panel) {
+    const path = purpose === 'confirm' ? '/confirmar-correo' : '/restablecer-clave';
+    const url = panel
+      ? new URL((panel.clubSlug ? '/clubes/' + panel.clubSlug : '') + path, this.adminOrigin)
+      : new URL(path, this.clientOrigin);
     url.hash = new URLSearchParams({ token }).toString();
     // Delivery errors are logged without the recipient or link. Enumeration-sensitive
     // requests have the same HTTP result even when SMTP is slow or unavailable.
@@ -54,9 +58,12 @@ export class AuthService {
     if (await this.dao.register(profile, hash, tokenDigest(token))) this.sendLink(profile.email, 'confirm', token);
   }
 
-  async issueLink(email, purpose) {
+  async issueLink(email, purpose, context) {
     const token = randomToken();
-    if (await this.dao.issueToken(email, purpose, tokenDigest(token))) this.sendLink(email, purpose, token);
+    if (await this.dao.issueToken(email, purpose, tokenDigest(token))) {
+      const panel = purpose === 'reset' && this.adminOrigin && context?.origin === this.adminOrigin ? context : null;
+      this.sendLink(email, purpose, token, panel);
+    }
   }
 
   async confirm(token) {

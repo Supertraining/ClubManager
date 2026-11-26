@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
   BrowserRouter as Router,
   Navigate,
@@ -16,7 +16,7 @@ import { clubBase } from './lib/clubRoute';
 import Navbar from './components/layout/Navbar/Navbar';
 import Subscribe from './pages/subscribe/Subscribe';
 import Footer from './components/layout/Footer/Footer';
-import { readSession } from './lib/apiClient';
+import { watchSession } from './lib/session';
 import AuthLinkPage from './pages/auth/AuthLinkPage';
 import { authPages } from './lib/authLinks';
 import { userStore } from './stores';
@@ -65,32 +65,22 @@ function ClubHomeRoute() {
 
 function ClubAccountRoute() {
   const { access } = useClub();
+  const status = userStore(state => state.sessionStatus);
+  if (status === 'error') return <p role='alert'>No pudimos comprobar tu sesión. <button onClick={() => location.reload()}>Reintentar</button></p>;
+  if (status === 'loading') return <p role='status'>Comprobando la sesión…</p>;
   if (access === 'loading') return <p role='status'>Cargando tu perfil…</p>;
   if (access === 'error') return <p role='alert'>No pudimos cargar tu perfil. Recargá la página.</p>;
   return access === 'denied' ? <Navigate to='/register' replace /> : <Account />;
 }
 
 function SessionPortal() {
-  const [sessionStatus, setSessionStatus] = useState('loading');
-
-  useEffect(() => {
-    const query = new AbortController();
-    readSession(query.signal).then(user => {
-      if (!query.signal.aborted) {
-        userStore.getState().setIdentity(user);
-        setSessionStatus('ready');
-      }
-    }).catch(() => { if (!query.signal.aborted) setSessionStatus('error'); });
-    return () => query.abort();
-  }, []);
-
-  if (sessionStatus === 'error') return <main role='alert'>No pudimos comprobar tu sesión. Recargá la página.</main>;
-  if (sessionStatus === 'loading') return <main role='status'>Comprobando la sesión…</main>;
-  if (window.location.pathname.replace(/\/$/, '') === '/contratar') return <Subscribe />;
+  useEffect(watchSession, []);
+  const identity = userStore(state => state.user.user?.id);
+  if (window.location.pathname.replace(/\/$/, '') === '/contratar') return <Subscribe key={identity || 'public'} />;
 
   return (
     <Router basename={clubBase || '/'}>
-      <ClubLayout>
+      <ClubLayout key={identity || 'public'}>
       <ScrollToHash />
       <Navbar />
       <main>

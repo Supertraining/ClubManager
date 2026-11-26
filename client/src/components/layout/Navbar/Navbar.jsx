@@ -20,6 +20,7 @@ const NAV_LINKS = [
 const Navbar = () => {
   const { club } = useClub();
   const user = useUserStore((s) => s.user?.user);
+  const sessionStatus = useUserStore(state => state.sessionStatus);
   const { closeSession } = useUserAPI();
   const [signingOut, setSigningOut] = useState(false);
   const navLinks = club.slug === 'ranelagh'
@@ -68,12 +69,12 @@ const Navbar = () => {
                 <span>Cerrar sesión</span>
               </button>
             </>
-          ) : (
+          ) : sessionStatus === 'ready' ? (
             <NavLink to='/login' aria-label='Iniciar sesión' className='btn btn--ghost btn--sm app-navbar__cta-ghost'>
               <i className='bi bi-person-circle' aria-hidden='true'></i>
               <span>Iniciar sesión</span>
             </NavLink>
-          )}
+          ) : <NavLink to='/account' className='btn btn--ghost btn--sm'>Mi cuenta</NavLink>}
           <Link to='/reserves' aria-label='Reservar' className='btn btn--primary btn--sm btn--pill app-navbar__cta-primary'>
             <i className='bi bi-calendar2-week' aria-hidden='true'></i>
             <span>Reservar</span>

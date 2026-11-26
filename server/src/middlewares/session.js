@@ -26,12 +26,30 @@ export function guardOrigin(origins) {
   };
 }
 
+// The cookie identifies the actor. A stale UI can only veto a request.
+function checkExpectedUser(req, user) {
+  const expected = req.get('X-Expected-User-Id');
+  if (user && expected !== undefined && expected !== user.id) {
+    throw new CustomError(412, 'Cambió la cuenta activa. Volvé a comprobar tu sesión.');
+  }
+}
+
+export async function guardLogoutIdentity(req, res, next) {
+  const digest = readCookieDigest(req);
+  if (req.get('X-Expected-User-Id') === undefined || !digest) return next();
+  try {
+    checkExpectedUser(req, await req.app.locals.authDAO.session(digest));
+    next();
+  } catch (error) { next(error); }
+}
+
 export async function requireSession(req, res, next) {
   res.set('Cache-Control', 'no-store');
   try {
     const digest = readCookieDigest(req);
     const user = digest && await req.app.locals.authDAO.session(digest);
     if (!user) throw CustomError.unauthorized('Iniciá sesión para continuar.');
+    checkExpectedUser(req, user);
     req.user = user;
     req.sessionDigest = digest;
     next();

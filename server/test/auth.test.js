@@ -190,6 +190,37 @@ suite('Auth session', function () {
     assert.match(logout.headers.get('set-cookie'), /expires=/i);
     assert.equal((await call('/auth/session', undefined, { cookie: third })).status, 401);
   });
+  it('preserves the replacement session when a stale browser account submits a change', async () => {
+    const first = await verified();
+    const second = await verified();
+    const previous = await login(first);
+    const replacement = await login(second, { cookie: cookieValue(previous) });
+    const expected = (await previous.json()).user.id;
+    const headers = { 'X-Expected-User-Id': expected, Cookie: cookieValue(replacement), Origin: clientOrigin, 'Content-Type': 'application/json' };
+    const changed = await fetch(origin + '/auth/password', {
+      method: 'PUT', headers, body: JSON.stringify({ currentPassword: password, password: newPassword }),
+    });
+    assert.equal(changed.status, 412);
+    const logout = await fetch(origin + '/auth/logout', { method: 'POST', headers });
+    assert.equal(logout.status, 412);
+    assert.equal(logout.headers.get('set-cookie'), null);
+    assert.equal((await call('/auth/session', undefined, { cookie: cookieValue(replacement) })).status, 200);
+  });
+
+  it('returns the administrator to the requesting club after recovery on another browser', async () => {
+    const user = await verified();
+    const request = { email: user.email, clubSlug: 'club-invitacion' };
+    assert.equal((await call('/auth/password/forgot', request, { from: adminOrigin })).status, 202);
+    const lastLink = () => new URL(outbox.findLast(item => item.to === user.email).text.match(/https?:\/\/\S+/)[0]);
+    assert.equal(lastLink().origin, adminOrigin);
+    assert.equal(lastLink().pathname, '/clubes/club-invitacion/restablecer-clave');
+    assert.match(lastLink().hash, /^#token=[A-Za-z0-9_-]{43}$/);
+    assert.equal((await call('/auth/password/forgot', { ...request, clubSlug: '../outside' }, { from: adminOrigin })).status, 400);
+    assert.equal((await call('/auth/password/forgot', request)).status, 202);
+    assert.equal(lastLink().origin, clientOrigin);
+    assert.equal(lastLink().pathname, '/restablecer-clave');
+  });
+
   it('requires the current password and revokes sessions and pending resets on change', async () => {
     const user = await verified();
     const cookies = [cookieValue(await login(user)), cookieValue(await login(user))];

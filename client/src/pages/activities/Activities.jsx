@@ -5,7 +5,7 @@ import './Activities.css';
 
 export default function Activities() {
   const { club } = useClub();
-  const { data, loading, error, reFetch } = useFetch('/activities/getAll');
+  const { data, loading, error, reFetch } = useFetch('/activities/getAll', true);
   return (
     <div className='activities-page'>
       <section className='activities-hero'>

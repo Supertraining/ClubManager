@@ -3,7 +3,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Events, Main, Menu, OldReservesDeleted, GetAllUsers, CreateActivity, GetAllActivities, UpdateActivities } from '../../components';
 import { useNotifications, useAxiosInstance, useReservesAPI, useUserAPI, useCourtAPI } from '../../hooks';
 import { userStore } from '../../stores';
-import { readSession } from '../../lib/apiClient';
 import { useClub } from '../../components/club/useClub';
 import ClubCourts from '../../components/courts/ClubCourts';
 import ClubSettings from '../clubSettings/ClubSettings';
@@ -18,6 +17,8 @@ const sections = {
 
 export default function Home() {
   const { club } = useClub();
+  const sessionStatus = userStore(state => state.sessionStatus);
+  const identity = userStore(state => state.user.user?.id);
   const [access, setAccess] = useState('loading');
   const [menu, setMenu] = useState(sections);
   const [allUsers, setAllUsers] = useState([]);
@@ -32,13 +33,10 @@ export default function Home() {
   const { notifySuccess } = useNotifications();
 
   useEffect(() => {
+    if (!identity || sessionStatus !== 'ready') return undefined;
     const query = new AbortController();
     const load = async () => {
       try {
-        const identity = await readSession(query.signal);
-        if (query.signal.aborted) return;
-        userStore.getState().setIdentity(identity);
-        if (!identity) { setAccess('signed-out'); return; }
         const { data: profile } = await axios.get('/users/me', { signal: query.signal });
         if (query.signal.aborted) return;
         if (profile.isAdmin) {
@@ -51,7 +49,7 @@ export default function Home() {
     };
     load();
     return () => query.abort();
-  }, [axios]);
+  }, [axios, identity, sessionStatus]);
 
   const handleMenuClick = useCallback(option => setMenu({ ...sections, [option]: true }), []);
   const handleGetAllUsers = useCallback(async () => setAllUsers(await getAllUsers()), [getAllUsers]);
@@ -74,8 +72,9 @@ export default function Home() {
     }
   };
 
-  if (access === 'loading') return <main className='container py-4' role='status'>Verificando tu acceso al club…</main>;
-  if (access === 'signed-out') return <Navigate to='/login' replace />;
+  if (sessionStatus === 'error') return <main role='alert'>No pudimos comprobar tu sesión. <button onClick={() => location.reload()}>Reintentar</button></main>;
+  if (sessionStatus === 'ready' && !identity) return <Navigate to='/login' replace />;
+  if (sessionStatus === 'loading' || access === 'loading') return <main className='container py-4' role='status'>Verificando tu acceso al club…</main>;
   if (access === 'denied') return <Navigate to='/failLogin' replace />;
   if (access === 'error') return <main className='container py-4' role='alert'>No pudimos verificar tu acceso. Recargá la página.</main>;
 

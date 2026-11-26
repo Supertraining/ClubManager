@@ -46,7 +46,7 @@ export default function CourtPage({ court }) {
   const image = artwork?.image ?? club.coverImageUrl;
   const { createReserve } = useReservesAPI();
   const { notifySuccess } = useNotifications();
-  const { data, loading, error, reFetch } = useFetch('/courts/' + court.slug + (member ? '' : '/availability'));
+  const { data, loading, error, reFetch } = useFetch('/courts/' + court.slug + (member ? '' : '/availability'), !member);
 
   const [date, setDate] = useState(today);
   const [preferredRange, setRange] = useState('manana');

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import { authApi, readSession } from '../../lib/apiClient';
+import { privateAuth, readSession } from '../../lib/apiClient';
 import { authError, passwordRules } from '../../lib/authLinks';
-import { userStore } from '../../stores';
+import { changeIdentity } from '../../lib/session';
 import { useNotifications } from '../../hooks/useNotifications';
 
 export default function PasswordForm() {
@@ -18,9 +18,9 @@ export default function PasswordForm() {
       return;
     }
     try {
-      await authApi.put('/password', { currentPassword, password });
+      await privateAuth.put('/password', { currentPassword, password }, { checkPassword: true });
       reset();
-      userStore.getState().setIdentity(null);
+      changeIdentity(null);
       notifySuccess('Contraseña actualizada. Iniciá sesión con tu nueva clave.');
       navigate('/login', { replace: true });
     } catch (error) {
@@ -28,7 +28,7 @@ export default function PasswordForm() {
         // This endpoint uses 401 for both a wrong current password and an expired session.
         try {
           if (!await readSession()) {
-            userStore.getState().setIdentity(null);
+            changeIdentity(null);
             navigate('/login', { replace: true });
             return;
           }

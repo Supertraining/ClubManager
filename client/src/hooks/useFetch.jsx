@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAxiosInstance } from './useAxiosInstance';
 
-export const useFetch = (url) => {
+export const useFetch = (url, publicRead = false) => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -15,14 +15,14 @@ export const useFetch = (url) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await axios.get(url, { signal: request.signal });
+      const response = await axios.get(url, { signal: request.signal, publicRead });
       if (!request.signal.aborted) setData(response.data);
     } catch (failure) {
       if (!request.signal.aborted) setError(failure);
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, [axios, url]);
+  }, [axios, url, publicRead]);
 
   useEffect(() => {
     setData([]);

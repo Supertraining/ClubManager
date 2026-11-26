@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { body, validationResult } from 'express-validator';
 import { CustomError } from '../utils/customError.Utils.js';
-import { requireSession } from '../middlewares/session.js';
+import { guardLogoutIdentity, requireSession } from '../middlewares/session.js';
 import { authController } from '../modules/auth/controllers/auth.js';
 
 const field = (name, max) => body(name).isString().bail().trim().isLength({ min: 1, max }).not().contains('\0');
@@ -30,10 +30,11 @@ export function createAuthRouter(service) {
   router.post('/confirm-email', token(), check, limit('confirm', false), handle(c.confirm));
   router.post('/login', email(), password('password'), check, limit('login'), handle(c.login));
   router.get('/session', requireSession, c.session);
-  router.post('/logout', handle(c.logout));
+  router.post('/logout', guardLogoutIdentity, handle(c.logout));
   router.put('/password', requireSession, password('currentPassword'), newPassword(), check,
     limit('change'), handle(c.change));
-  router.post('/password/forgot', email(), check, limit('forgot'), handle(c.forgot));
+  router.post('/password/forgot', email(),
+    body('clubSlug').optional().isString().bail().isLength({ max: 63 }).matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), check, limit('forgot'), handle(c.forgot));
   router.post('/password/reset', token(), newPassword(), check, limit('reset', false), handle(c.reset));
   return router;
 }
