@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { request } from './support/apiFixture.js';
+import { describeClub, request } from './support/apiFixture.js';
 
-describe('club catalog', () => {
+describeClub('club catalog', () => {
   it('returns the activity catalog for the selected club and the correct legacy alias', async () => {
     const secondClub = await request('/clubs/club-prueba/activities/getAll');
     assert.equal(secondClub.status, 200);

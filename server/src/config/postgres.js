@@ -69,11 +69,10 @@ function getConfiguredPool() {
 }
 
 export async function verifyConfiguredPostgres() {
-  if (databaseUrl === undefined) return;
-
   const pool = getConfiguredPool();
   try {
-    await pool.query('SELECT 1');
+    await pool.query('SELECT club_private.actor_id(), club_private.request_club_id() FROM public.clubs LIMIT 0');
+    await pool.query('SELECT * FROM public.billing_read(null::uuid)');
   } catch (error) {
     const code = error.code ? ' (' + error.code + ')' : '';
     throw new Error('DATABASE_URL could not connect as clubmanager_runtime' + code + '.');

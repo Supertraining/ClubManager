@@ -25,7 +25,7 @@ export const resolveRanelagh = loadClub(() => 'ranelagh');
 
 export async function requireMembership(req, _res, next) {
   try {
-    const membership = await findMembership(req.club.id, req.user.id, req.accessToken);
+    const membership = await findMembership(req.club.id, req.user.id);
     if (!membership) throw CustomError.forbidden('Sumate al club para acceder con esta cuenta.');
     req.membership = membership;
     next();

@@ -1,155 +1,135 @@
+import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { createHash, randomUUID } from 'node:crypto';
+import pg from 'pg';
 
-export const testAccounts = {
-  member: {
-    id: '10000000-0000-4000-8000-000000000001',
-    token: 'fixture-member-token',
-    email: 'socio@example.test',
-    role: 'socio',
-  },
-  admin: {
-    id: '10000000-0000-4000-8000-000000000002',
-    token: 'fixture-admin-token',
-    email: 'admin@example.test',
-    role: 'admin',
-  },
-};
+const browserOrigin = 'http://127.0.0.1:5173';
+const password = 'FixtureClave123';
+const makeAccount = role => ({ role, email: randomUUID() + '@example.test', password });
+export const testAccounts = { member: makeAccount('socio'), admin: makeAccount('admin'), visitor: makeAccount('socio') };
+export const clubs = { first: randomUUID(), second: randomUUID() };
+let owner, listener, base;
+let seeded = false;
+const outbox = [];
 
-const clubs = [
-  { id: '90000000-0000-4000-8000-000000000001', slug: 'ranelagh', name: 'Club Ranelagh', signup_mode: 'open' },
-  { id: '90000000-0000-4000-8000-000000000002', slug: 'club-prueba', name: 'Club de prueba', signup_mode: 'invitation' },
-];
-const statuses = new Map();
-
+export function ownerQuery(sql, values) { return owner.query(sql, values); }
 export function setMembershipStatus(slug, userId, status) {
-  statuses.set(slug + ':' + userId, status);
+  return ownerQuery(`UPDATE public.club_memberships m SET status=$3 FROM public.clubs c
+    WHERE c.id=m.club_id AND c.slug=$1 AND m.user_id=$2`, [slug, userId, status]);
 }
 
-async function listenLocally(handler) {
-  const server = createServer(handler);
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-
-  return {
-    origin: `http://127.0.0.1:${server.address().port}`,
-    close: () => new Promise((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve());
-    }),
-  };
+export function request(path, { cookie, ...options } = {}) {
+  const headers = new Headers(options.headers);
+  headers.set('Origin', browserOrigin);
+  if (cookie) headers.set('Cookie', cookie);
+  return fetch(new URL(path, base), { ...options, headers });
 }
 
-function sendJson(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
+export function send(path, body, cookie, method = 'POST') {
+  return request(path, { method, cookie, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
-function toProfile({ id, email, role }) {
-  return { id, email, username: email, first_name: 'Muestra', last_name: 'Club', role };
+async function createAccount(account) {
+  const legacy = { username: account.email, password, nombre: 'Socio', apellido: 'Prueba', edad: 30, telefono: '1100000000' };
+  const registration = await send('/users/register', legacy);
+  assert.equal(registration.status, 202, await registration.text());
+  const message = outbox.find(mail => mail.to === account.email);
+  const url = new URL(message.text.match(/https?:\/\/\S+/)[0]);
+  const token = new URLSearchParams(url.hash.slice(1)).get('token');
+  assert.equal((await send('/auth/confirm-email', { token })).status, 204);
+  const login = await send('/users/login', { username: account.email, password });
+  assert.equal(login.status, 200);
+  account.id = (await login.json()).user.id;
+  account.cookie = login.headers.get('set-cookie').split(';')[0];
 }
 
-function supabaseFixture(req, res) {
-  const url = new URL(req.url, 'http://127.0.0.1');
-  const accounts = Object.values(testAccounts);
-  if (req.method === 'GET' && url.pathname === '/rest/v1/clubs') {
-    const matches = clubs.filter(({ slug }) => url.searchParams.get('slug') === `eq.${slug}`);
-    return sendJson(res, 200, matches);
+function verifyTestUrls() {
+  const values = [process.env.TEST_DATABASE_URL, process.env.TEST_DATABASE_MIGRATION_URL];
+  assert.ok(values.every(Boolean), 'Set TEST_DATABASE_URL and TEST_DATABASE_MIGRATION_URL to an isolated loopback *_test database first.');
+  const [runtime, migration] = values.map(value => new URL(value));
+  for (const url of [runtime,migration]) {
+    assert.ok(['127.0.0.1','localhost','[::1]'].includes(url.hostname));
+    assert.match(url.pathname, /^\/\w+_test$/);
+    assert.equal(url.search, '');
+    assert.equal(url.hash, '');
   }
-  if (req.method === 'GET' && url.pathname === '/rest/v1/club_memberships') {
-    const club = clubs.find(({ id }) => url.searchParams.get('club_id') === `eq.${id}`);
-    const userFilter = url.searchParams.get('user_id');
-    const matches = !club ? [] : accounts.filter(({ id }) => !userFilter || userFilter === `eq.${id}`).map(account => ({
-      user_id: account.id,
-      role: club.slug === 'ranelagh' ? account.role : account.role === 'admin' ? 'socio' : 'admin',
-      status: statuses.get(club.slug + ':' + account.id) ?? 'active',
-      profile_overrides: {},
-      profile: toProfile(account),
-    })).filter(({ status }) => !url.searchParams.has('status') || url.searchParams.get('status') === `eq.${status}`);
-    return sendJson(res, 200, matches);
-  }
-  if (req.method === 'GET' && url.pathname === '/auth/v1/user') {
-    const actor = accounts.find(({ token }) => req.headers.authorization === `Bearer ${token}`);
-    if (!actor) return sendJson(res, 401, { message: 'Invalid test session' });
-    return sendJson(res, 200, { id: actor.id, email: actor.email });
-  }
-  if (req.method === 'GET' && url.pathname === '/rest/v1/profiles') {
-    const profileFilter = url.searchParams.get('id');
-    const matches = accounts
-      .filter(({ id }) => !profileFilter || profileFilter === `eq.${id}`)
-      .map(toProfile);
-    const expectsObject = req.headers.accept === 'application/vnd.pgrst.object+json';
-    return sendJson(res, 200, expectsObject ? matches[0] : matches);
-  }
-  if (req.method === 'GET' && url.pathname === '/rest/v1/activities') {
-    const rows = clubs.map((club, index) => ({ club_id: club.id, name: index === 0 ? 'Actividad de prueba A' : 'Actividad de prueba B', category: [] }));
-    return sendJson(res, 200, rows.filter(row => !url.searchParams.has('club_id') || url.searchParams.get('club_id') === `eq.${row.club_id}`));
-  }
-  if (req.method === 'GET' && url.pathname === '/rest/v1/courts') {
-    const rows = clubs.map((club, index) => ({
-      club_id: club.id,
-      name: index === 0 ? 'futbol' : 'tenis-1',
-      sport: index === 0 ? 'futbol' : 'tenis',
-      display_name: index === 0 ? 'Fútbol' : 'Tenis',
-      duration_options_min: [60, 90, 120],
-      hours: [],
-    }));
-    return sendJson(res, 200, rows.filter(row => url.searchParams.get('club_id') === `eq.${row.club_id}`));
-  }
-  if (req.method === 'GET' && ['/rest/v1/events', '/rest/v1/reservations'].includes(url.pathname)) {
-    return sendJson(res, 200, []);
-  }
-  if (req.method === 'POST' && url.pathname === '/auth/v1/token') {
-    req.resume();
-    if (req.headers.apikey !== 'fixture-anon-key') {
-      return sendJson(res, 403, { message: 'Sign in must use the unprivileged API client' });
-    }
-    const { id, email, token } = testAccounts.member;
-    return sendJson(res, 200, {
-      user: { id, email },
-      access_token: token,
-      refresh_token: 'fixture-refresh-token',
-      expires_in: 3600,
-      token_type: 'bearer',
+  assert.equal(runtime.host + runtime.pathname,migration.host + migration.pathname);
+  assert.equal(runtime.username,'clubmanager_runtime');
+  assert.equal(migration.username,'clubmanager_migrator');
+}
+
+async function startClubFixture() {
+  if (seeded) return;
+  owner = new pg.Client({ connectionString: process.env.TEST_DATABASE_MIGRATION_URL });
+  await owner.connect();
+  const { createApp } = await import('../../src/app.js');
+  const { default: router } = await import('../../src/dependencies/index.js');
+  listener = createApp({ router, auth: { clientOrigin: browserOrigin, mailer: { async sendMail(message) { outbox.push(message); } } } })
+    .listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  base = 'http://127.0.0.1:' + listener.address().port;
+  await owner.query('BEGIN');
+  try {
+    await owner.query(`INSERT INTO public.clubs(id,slug,name,signup_mode,published) VALUES
+      ($1,'ranelagh','Club de prueba A','open',true),($2,'club-prueba','Club de prueba B','invitation',true)`, [clubs.first,clubs.second]);
+    await owner.query(`INSERT INTO public.courts(club_id,name,sport,display_name) VALUES
+      ($1,'futbol','futbol','Fútbol'),($2,'tenis-1','tenis','Tenis')`, [clubs.first,clubs.second]);
+    await owner.query(`INSERT INTO public.court_schedules SELECT c.club_id,c.id,d.day,540,1440 FROM public.courts c
+      CROSS JOIN generate_series(0,6) d(day) WHERE club_id=ANY($1)`, [[clubs.first,clubs.second]]);
+    await owner.query(`INSERT INTO public.activities(club_id,name,description) VALUES
+      ($1,'Actividad de prueba A','Prueba A'),($2,'Actividad de prueba B','Prueba B')`, [clubs.first,clubs.second]);
+    await owner.query('COMMIT');
+    seeded = true;
+  } catch (error) { await owner.query('ROLLBACK'); throw error; }
+  for (const account of Object.values(testAccounts)) await createAccount(account);
+  await owner.query(`INSERT INTO public.club_memberships(club_id,user_id,role) VALUES
+    ($1,$3,'admin'),($1,$4,'socio'),($2,$3,'socio'),($2,$4,'admin')`,
+    [clubs.first,clubs.second,testAccounts.admin.id,testAccounts.member.id]);
+}
+
+// Only suites exercising club HTTP routes need the synthetic Ranelagh club.
+// Bootstrap and migration suites can therefore inspect an empty test database.
+export function describeClub(title, tests) {
+  const suite = process.env.TEST_DATABASE_URL || process.env.TEST_DATABASE_MIGRATION_URL ? describe : describe.skip;
+  suite(title, function () {
+    before(async function () {
+      this.timeout(20000);
+      await startClubFixture();
     });
-  }
-  return sendJson(res, 501, { message: 'Unexpected database call in test' });
+    tests.call(this);
+  });
 }
-
-let appListener;
-let supabaseListener;
-let previousEnv;
 
 export const mochaHooks = {
-  async beforeAll() {
-    supabaseListener = await listenLocally(supabaseFixture);
-    const testEnv = {
-      NODE_ENV: 'test',
-      SUPABASE_URL: supabaseListener.origin,
-      SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-role',
-      SUPABASE_ANON_KEY: 'fixture-anon-key',
-      GMAILUSER: '',
-      GMAILPASS: '',
-    };
-    previousEnv = new Map(Object.keys(testEnv).map(key => [key, process.env[key]]));
-    Object.assign(process.env, testEnv);
-
-    const { createApp } = await import('../../src/app.js');
-    const { default: router } = await import('../../src/dependencies/index.js');
-    appListener = await listenLocally(createApp({ router }));
+  beforeAll() {
+    if (!process.env.TEST_DATABASE_URL && !process.env.TEST_DATABASE_MIGRATION_URL) return;
+    verifyTestUrls();
+    Object.assign(process.env, {
+      NODE_ENV: 'test', DATABASE_URL: process.env.TEST_DATABASE_URL, CLIENT_DEV_URL: browserOrigin,
+      BILLING_LOCAL_SIMULATION: '', GMAILUSER: '', GMAILPASS: '',
+    });
   },
-
   async afterAll() {
-    await appListener?.close();
-    await supabaseListener?.close();
-    for (const [key, value] of previousEnv ?? []) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    if (listener) await new Promise(resolve => listener.close(resolve));
+    if (!owner) return;
+    try {
+      if (seeded) {
+        const emails = Object.values(testAccounts).map(account => account.email);
+        const { rows } = await owner.query(`SELECT club_id FROM club_private.billing_contracts
+          WHERE owner_id IN (SELECT id FROM club_private.accounts WHERE email=ANY($1))`, [emails]);
+        const ids = [clubs.first,clubs.second,...rows.map(row => row.club_id)];
+        await owner.query('BEGIN');
+        for (const table of ['club_private.billing_simulated_payments','club_private.billing_contracts','public.reservations',
+          'public.events','public.activities','public.courts','public.club_memberships']) {
+          await owner.query('DELETE FROM ' + table + ' WHERE club_id=ANY($1)', [ids]);
+        }
+        await owner.query('DELETE FROM public.clubs WHERE id=ANY($1)', [ids]);
+        await owner.query('DELETE FROM club_private.accounts WHERE email=ANY($1)', [emails]);
+        const buckets = ['register','confirm','login'].flatMap(action => [action + ':ip:127.0.0.1', ...emails.map(email => action + ':email:' + email)]);
+        const digests = buckets.map(bucket => createHash('sha256').update(bucket).digest());
+        await owner.query('DELETE FROM club_private.auth_attempts WHERE bucket=ANY($1::bytea[])', [digests]);
+        await owner.query('COMMIT');
+      }
+    } finally { await owner.end(); }
   },
 };
-
-export function request(path, { token, ...options } = {}) {
-  const headers = new Headers(options.headers);
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-  return fetch(new URL(path, appListener.origin), { ...options, headers });
-}

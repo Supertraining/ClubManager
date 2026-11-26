@@ -1,7 +1,7 @@
 import { CustomError } from '../utils/customError.Utils.js';
 
 /**
- * isAdmin — must be chained AFTER `IsAuthenticated.checkJwt`.
+ * isAdmin — must be chained AFTER `IsAuthenticated.requireSession`.
  * Uses the current membership for the club resolved from this request.
  */
 export const IsAdmin = {

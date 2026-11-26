@@ -1,9 +1,5 @@
-import { Logger } from '../../../utils/logger.js';
-import { createUserClient } from '../../../config/supabaseClient.js';
-import { throwClubDbError } from '../../../utils/clubDbError.js';
+import { clubQuery } from '../../../core/dao/clubQuery.js';
 import { CustomError } from '../../../utils/customError.Utils.js';
-
-let instance;
 
 function parseDate(value) {
   const parsed = new Date(value);
@@ -39,46 +35,38 @@ function mapFields(data) {
 }
 
 export default class EventDAO {
-  async getAllEvents(clubId, token) {
-    const { data, error } = await createUserClient(token).from('events')
-      .select('*').eq('club_id', clubId).order('start_time');
-    if (error) throwClubDbError(error);
-    return data;
+  getAllEvents(clubId, actorId) {
+    return clubQuery(clubId,actorId,'SELECT * FROM public.events WHERE club_id=$1 ORDER BY start_time',[clubId]);
   }
 
-  async getEventById(id, clubId, token) {
-    const { data, error } = await createUserClient(token).from('events')
-      .select('*').eq('club_id', clubId).eq('id', id).maybeSingle();
-    if (error) throwClubDbError(error);
-    return data;
+  async getEventById(id, clubId, actorId) {
+    const [event] = await clubQuery(clubId,actorId,'SELECT * FROM public.events WHERE club_id=$1 AND id=$2',[clubId,id]);
+    return event;
   }
 
-  async insertEvent(event, clubId, token) {
-    const { data, error } = await createUserClient(token).from('events')
-      .insert({ service_option: '', ...mapFields(event), club_id: clubId }).select().single();
-    if (error) throwClubDbError(error);
-    return data;
+  async insertEvent(input, clubId, actorId) {
+    const fields = { adults: 0, kids: 0, service_option: '', status: 'pendiente', calendar_data: [], ...mapFields(input) };
+    const [event] = await clubQuery(clubId,actorId, `INSERT INTO public.events
+      (club_id,created_by,type,client_first_name,client_last_name,client_phone,adults,kids,start_time,end_time,service_option,extra_hours,extra_staff,comments,deposit,status,calendar_data)
+      SELECT $1,$2,e.type,e.client_first_name,e.client_last_name,e.client_phone,e.adults,e.kids,e.start_time,e.end_time,e.service_option,e.extra_hours,e.extra_staff,e.comments,e.deposit,e.status,e.calendar_data
+      FROM jsonb_populate_record(null::public.events,$3::jsonb) e RETURNING *`, [clubId,actorId,fields]);
+    return event;
   }
 
-  async updateEvent(event, clubId, token) {
-    const { data, error } = await createUserClient(token).from('events')
-      .update(mapFields(event)).eq('club_id', clubId).eq('id', event.id).select().maybeSingle();
-    if (error) throwClubDbError(error);
-    return data;
+  async updateEvent(input, clubId, actorId) {
+    const fields = mapFields(input);
+    const [event] = await clubQuery(clubId,actorId, `UPDATE public.events AS current SET
+      (type,client_first_name,client_last_name,client_phone,adults,kids,start_time,end_time,service_option,extra_hours,extra_staff,comments,deposit,status,calendar_data) =
+      (SELECT e.type,e.client_first_name,e.client_last_name,e.client_phone,e.adults,e.kids,e.start_time,e.end_time,e.service_option,e.extra_hours,e.extra_staff,e.comments,e.deposit,e.status,e.calendar_data
+        FROM jsonb_populate_record(current,$3::jsonb) e)
+      WHERE current.club_id=$1 AND current.id=$2 RETURNING *`, [clubId,input.id,fields]);
+    return event;
   }
 
-  async deleteEvent(id, clubId, token) {
-    const { data, error } = await createUserClient(token).from('events')
-      .delete().eq('club_id', clubId).eq('id', id).select('id').maybeSingle();
-    if (error) throwClubDbError(error);
-    return { deletedCount: data ? 1 : 0 };
+  async deleteEvent(id, clubId, actorId) {
+    const rows = await clubQuery(clubId,actorId,'DELETE FROM public.events WHERE club_id=$1 AND id=$2 RETURNING id',[clubId,id]);
+    return { deletedCount: rows.length };
   }
 
-  static getInstance() {
-    if (!instance) {
-      instance = new EventDAO();
-      Logger.level().info('EventDAO instance created');
-    }
-    return instance;
-  }
+  static getInstance() { return this.instance ??= new EventDAO(); }
 }

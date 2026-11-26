@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { request, testAccounts } from './support/apiFixture.js';
+import { describeClub, request, testAccounts } from './support/apiFixture.js';
 
 const administrativeRoutes = {
   users: [
@@ -27,7 +27,7 @@ const administrativeRoutes = {
   ],
 };
 
-describe('permissions', () => {
+describeClub('permissions', () => {
   for (const [group, routes] of Object.entries(administrativeRoutes)) {
     it(`checks the admin role on the mounted ${group} management routes`, async () => {
       const { default: router } = await import(`../src/dependencies/${group}.js`);
@@ -44,7 +44,7 @@ describe('permissions', () => {
   }
 
   it('allows an administrator to load the roster', async () => {
-    const response = await request('/users/getAll', { token: testAccounts.admin.token });
+    const response = await request('/users/getAll', { cookie: testAccounts.admin.cookie });
 
     assert.equal(response.status, 200);
     const profiles = await response.json();
@@ -52,15 +52,15 @@ describe('permissions', () => {
   });
 
   it('keeps management data outside the member session', async () => {
-    const { token } = testAccounts.member;
+    const { cookie } = testAccounts.member;
 
-    assert.equal((await request('/users/getAll', { token })).status, 403);
-    assert.equal((await request('/events', { token })).status, 403);
-    assert.equal((await request('/events', { token: testAccounts.admin.token })).status, 200);
+    assert.equal((await request('/users/getAll', { cookie })).status, 403);
+    assert.equal((await request('/events', { cookie })).status, 403);
+    assert.equal((await request('/events', { cookie: testAccounts.admin.cookie })).status, 200);
   });
 
   it('allows a member to consult their reservations', async () => {
-    const response = await request('/users/me/reserves', { token: testAccounts.member.token });
+    const response = await request('/users/me/reserves', { cookie: testAccounts.member.cookie });
 
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), []);
@@ -73,15 +73,16 @@ describe('permissions', () => {
     assert.equal((await response.json())[0].name, 'Actividad de prueba A');
   });
 
-  it('uses the unprivileged client for password sign-in', async () => {
+  it('accepts legacy password sign-in and issues the native session cookie', async () => {
     const response = await request('/users/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: testAccounts.member.email, password: 'fixture-password' }),
+      body: JSON.stringify({ username: testAccounts.member.email, password: testAccounts.member.password }),
     });
 
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).token, testAccounts.member.token);
+    assert.deepEqual(await response.json(), { user: { id: testAccounts.member.id, email: testAccounts.member.email } });
+    assert.match(response.headers.get('set-cookie'), /clubmanager_session=.*HttpOnly/);
   });
 
   it('includes a request reference on access errors', async () => {

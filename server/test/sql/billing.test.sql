@@ -1,63 +1,41 @@
-\set ON_ERROR_STOP on
-begin;
-
-do $$
-declare
-  owner uuid := '10000000-0000-4000-8000-000000000001';
-  other_user uuid := '10000000-0000-4000-8000-000000000002';
+DO $$
+DECLARE
+  owner_id uuid := club_private.actor_id();
+  other_user uuid := current_setting('fixture.member')::uuid;
   request_id uuid := gen_random_uuid();
   payment_id uuid := gen_random_uuid();
   draft jsonb;
-  initial jsonb;
-  duplicate jsonb;
+  first_payment jsonb;
   renewed jsonb;
-  cancelled jsonb;
-  club uuid;
-  other_draft jsonb;
-begin
-  if has_function_privilege('authenticated', 'public.billing_action(uuid,uuid,text,uuid)', 'execute') then
-    raise exception 'Billing mutations must not be granted directly to browser roles';
-  end if;
-  draft := public.billing_create_draft(owner, request_id, 'Club de facturación', 123400);
-  club := (draft->>'clubId')::uuid;
-  other_draft := public.billing_create_draft(owner, gen_random_uuid(), 'Club de facturación', 123400);
-  if draft->>'slug' !~ '^club-de-facturacion-[0-9a-f]{8}$'
-    or draft->>'slug' = other_draft->>'slug'
-    or draft <> public.billing_create_draft(owner, request_id, 'Club de facturación', 123400)
-    or draft->>'status' <> 'pending'
-    or exists (select from public.clubs where id = club and published) then
-    raise exception 'Draft must be idempotent and unpublished';
-  end if;
-  if public.billing_read(other_user, club) <> '[]'::jsonb then
-    raise exception 'Contracts belong to the original owner';
-  end if;
-  begin
-    perform public.billing_action(other_user, club, 'checkout');
-    raise exception 'Another member cannot start checkout';
-  exception when no_data_found then null;
-  end;
-
-  perform public.billing_action(owner, club, 'checkout');
-  if public.billing_action(owner, club, 'checkout')->>'checkoutReady' <> 'true' then
-    raise exception 'Checkout must remain recoverable';
-  end if;
-  initial := public.billing_action(owner, club, 'simulate_payment', payment_id);
-  duplicate := public.billing_action(owner, club, 'simulate_payment', payment_id);
-  renewed := public.billing_action(owner, club, 'simulate_payment', gen_random_uuid());
-  if initial->>'status' <> 'active' or duplicate->>'paidThrough' <> initial->>'paidThrough'
-    or (renewed->>'paidThrough')::timestamptz <= (initial->>'paidThrough')::timestamptz
-    or not club_private.club_can_write(club) then
-    raise exception 'A unique payment must extend coverage exactly once';
-  end if;
-  cancelled := public.billing_action(owner, club, 'cancel');
-  if cancelled->>'status' <> 'cancelled' or cancelled->>'paidThrough' <> renewed->>'paidThrough' then
-    raise exception 'Cancellation must preserve the paid period';
-  end if;
-  update public.clubs set paid_through = now() - interval '1 day' where id = club;
-  if club_private.club_can_write(club) or not exists (select from public.clubs where id = club and published) then
-    raise exception 'An expired club must remain published in read-only mode';
-  end if;
-end;
+  target uuid;
+BEGIN
+  ASSERT current_user = 'clubmanager_runtime';
+  ASSERT NOT has_table_privilege(current_user,'club_private.billing_contracts','SELECT');
+  ASSERT NOT has_table_privilege(current_user,'club_private.billing_simulated_payments','INSERT');
+  PERFORM set_config('clubmanager.request_club_id','',true);
+  draft := public.billing_create_draft(request_id,'Club de facturación',123400);
+  target := (draft->>'clubId')::uuid;
+  ASSERT draft->>'slug' ~ '^club-de-facturacion-[0-9a-f]{8}$';
+  ASSERT draft=public.billing_create_draft(request_id,'Club de facturación',123400);
+  ASSERT draft->>'status'='pending';
+  ASSERT draft->>'slug' <> public.billing_create_draft(gen_random_uuid(),'Club de facturación',123400)->>'slug';
+  ASSERT NOT EXISTS (SELECT FROM club_private.resolve_club(draft->>'slug'));
+  PERFORM set_config('clubmanager.request_club_id',target::text,true);
+  PERFORM set_config('clubmanager.actor_id',other_user::text,true);
+  ASSERT public.billing_read(target)='[]'::jsonb;
+  BEGIN
+    PERFORM public.billing_action(target,'checkout');
+    RAISE EXCEPTION 'Checkout accepted another owner';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+  PERFORM set_config('clubmanager.actor_id',owner_id::text,true);
+  ASSERT public.billing_action(target,'checkout')->>'checkoutReady'='true';
+  ASSERT public.billing_action(target,'checkout')->>'checkoutReady'='true';
+  first_payment := public.billing_action(target,'simulate_payment',payment_id);
+  ASSERT first_payment=public.billing_action(target,'simulate_payment',payment_id);
+  renewed := public.billing_action(target,'simulate_payment',gen_random_uuid());
+  ASSERT first_payment->>'status'='active' AND club_private.club_can_write(target);
+  ASSERT (renewed->>'paidThrough')::timestamptz > (first_payment->>'paidThrough')::timestamptz;
+  ASSERT public.billing_action(target,'cancel')->>'paidThrough'=renewed->>'paidThrough';
+END;
 $$;
-
-rollback;

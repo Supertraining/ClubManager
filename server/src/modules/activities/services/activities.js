@@ -5,31 +5,31 @@ export default class ActivityServices {
     this.repository = activityDAO;
   }
 
-  save = async (activityData, clubId, token) => {
-    return this.repository.save(activityData, clubId, token);
+  save = async (activityData, clubId, actorId) => {
+    return this.repository.save(activityData, clubId, actorId);
   };
 
   getAll = async (clubId) => {
     return this.repository.getAll(clubId);
   };
 
-  getById = async (id, clubId, token) => {
-    const activity = await this.repository.getById(id, clubId, token);
+  getById = async (id, clubId, actorId) => {
+    const activity = await this.repository.getById(id, clubId, actorId);
     if (!activity) throw CustomError.notFound(`Actividad ${id} no encontrada`);
     return activity;
   };
 
-  update = async (id, data, clubId, token) => {
-    const result = await this.repository.update(id, data, clubId, token);
+  update = async (id, data, clubId, actorId) => {
+    const result = await this.repository.update(id, data, clubId, actorId);
     if (!result) throw CustomError.notFound(`Actividad ${id} no encontrada`);
     return result;
   };
 
-  delete = async (id, clubId, token) => {
-    return this.repository.delete(id, clubId, token);
+  delete = async (id, clubId, actorId) => {
+    return this.repository.delete(id, clubId, actorId);
   };
 
-  deleteAll = async (clubId, token) => {
-    return this.repository.deleteAll(clubId, token);
+  deleteAll = async (clubId, actorId) => {
+    return this.repository.deleteAll(clubId, actorId);
   };
 }

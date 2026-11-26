@@ -97,8 +97,7 @@ export const validate = {
   ],
 
   activityId: [
-    //Esta expresión regular /^[0-9a-fA-F]{24}$/ asegura que el ID cumpla con los requisitos de "una cadena de 24 caracteres hexadecimales"
-    param('id').exists().trim().notEmpty().matches(/^[0-9a-fA-F]{24}$/),
+    param('id').isUUID(),
 
     handleValidationErrors
   ],

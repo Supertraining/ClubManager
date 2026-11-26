@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { IsAuthenticated } from "../middlewares/isAuthenticated.js";
+import { IsAuthenticated, optionalSession } from "../middlewares/isAuthenticated.js";
 import { IsAdmin } from "../middlewares/isAdmin.js";
 import { requireMembership } from '../middlewares/clubContext.js';
 
@@ -21,12 +21,9 @@ export default class CourtsRouter {
 
         )
 
-        router.get('/:name/availability', (req, res, next) => {
-            if (!req.headers.authorization) return next();
-            return IsAuthenticated.checkJwt(req, res, next);
-        }, this.controllers.availability);
+        router.get('/:name/availability', optionalSession, this.controllers.availability);
 
-        router.use(IsAuthenticated.checkJwt, requireMembership);
+        router.use(IsAuthenticated.requireSession, requireMembership);
 
         router.get(
 

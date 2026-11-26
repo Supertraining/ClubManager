@@ -1,5 +1,5 @@
 import { CustomError } from '../../../utils/customError.Utils.js';
-import { clubRpc, updateClub } from '../DAO/clubs.js';
+import { enrollMember, updateClub } from '../DAO/clubs.js';
 
 export function publicClub(club) {
   const readOnly = Boolean(club.billing_required && !(Date.parse(club.paid_through) > Date.now()));
@@ -27,7 +27,7 @@ function httpsUrl(input) {
   throw CustomError.badRequest('Ingresá un enlace HTTPS válido.');
 }
 
-export async function saveSettings(clubId, body, accessToken) {
+export async function saveSettings(clubId, body, actorId) {
   const { name, logoUrl, coverImageUrl, contact, signupMode } = body;
   const settings = {};
   if (name !== undefined) {
@@ -51,12 +51,12 @@ export async function saveSettings(clubId, body, accessToken) {
     settings.contact = cleanContact;
   }
   if (Object.keys(settings).length === 0) throw CustomError.badRequest('Ingresá al menos un dato para actualizar.');
-  const updated = await updateClub(clubId, settings, accessToken);
+  const updated = await updateClub(clubId, settings, actorId);
   if (!updated) throw CustomError.forbidden('Tu cuenta ya no tiene permiso para editar el club.');
   return publicClub(updated);
 }
 
-export async function joinClub(clubId, accessToken) {
-  const role = await clubRpc(accessToken, 'join_club', { p_club_id: clubId });
+export async function joinClub(clubId, actorId) {
+  const role = await enrollMember(clubId, actorId);
   return { role, isAdmin: role === 'admin' };
 }

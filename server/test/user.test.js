@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { request, testAccounts } from './support/apiFixture.js';
+import { describeClub, request, testAccounts } from './support/apiFixture.js';
 
-describe('API baseline', () => {
+describeClub('API baseline', () => {
   it('reports health through the server app', async () => {
     const response = await request('/health');
 
@@ -18,8 +18,8 @@ describe('API baseline', () => {
   });
 
   it('returns the current member profile without credentials', async () => {
-    const { id, token } = testAccounts.member;
-    const response = await request(`/users/user/${id}`, { token });
+    const { id, cookie } = testAccounts.member;
+    const response = await request(`/users/user/${id}`, { cookie });
 
     assert.equal(response.status, 200);
     const profile = await response.json();

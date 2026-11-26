@@ -75,8 +75,8 @@ export default class CourtServices {
     this.courtsDAO = courtsDAO;
   }
 
-  save = (body, clubId, accessToken, slug = null) =>
-    this.courtsDAO.save(clubId, slug, parseCourtPatch(body, slug), accessToken);
+  save = (body, clubId, actorId, slug = null) =>
+    this.courtsDAO.save(clubId, slug, parseCourtPatch(body, slug), actorId);
 
   getAll = async (clubId) => (await this.courtsDAO.getAll(clubId)).map(({ duration_options_min, hours, ...court }) => ({
     ...court,
@@ -86,23 +86,23 @@ export default class CourtServices {
     hours: hours.map(({ weekday, open_min, close_min }) => ({ weekday, openMin: open_min, closeMin: close_min })).sort((a,b) => a.weekday - b.weekday),
   }));
 
-  deleteCourtById = async (id, clubId, accessToken) => {
-    const result = await this.courtsDAO.deleteById(id, clubId, accessToken);
+  deleteCourtById = async (id, clubId, actorId) => {
+    const result = await this.courtsDAO.deleteById(id, clubId, actorId);
     if (!result.deletedCount) throw CustomError.notFound('Cancha no encontrada.');
     return result;
   };
 
-  availability = async (name, { from, days = '7' }, clubId, accessToken) => {
+  availability = async (name, { from, days = '7' }, clubId, actorId) => {
     const range = Number(days);
     if ((from !== undefined && (typeof from !== 'string' || !datePattern.test(from))) || !Number.isInteger(range) || range < 1 || range > 14) {
       throw CustomError.badRequest('Ingresá una fecha y un rango de 1 a 14 días.');
     }
-    const slots = await this.courtsDAO.slots(clubId, name, from ?? null, range, accessToken, false);
+    const slots = await this.courtsDAO.slots(clubId, name, from ?? null, range, actorId, false);
     return slots.map(row => ({ startTime: row.start_time, endTime: row.end_time, mine: row.mine }));
   };
 
-  getUnavailableDatesByName = async (name, clubId, accessToken) => {
-    const reservations = await this.courtsDAO.slots(clubId, name, null, 14, accessToken, true);
+  getUnavailableDatesByName = async (name, clubId, actorId) => {
+    const reservations = await this.courtsDAO.slots(clubId, name, null, 14, actorId, true);
     const byWeekday = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
     for (const row of reservations) {
       byWeekday[row.weekday].push({
@@ -113,16 +113,16 @@ export default class CourtServices {
     return byWeekday;
   };
 
-  reserveDate = (body, clubId, accessToken) => this.courtsDAO.book(clubId, parseReservation(body), accessToken);
+  reserveDate = (body, clubId, actorId) => this.courtsDAO.book(clubId, parseReservation(body), actorId);
 
-  deleteReserveById = async (id, clubId, accessToken) => {
+  deleteReserveById = async (id, clubId, actorId) => {
     if (!id) throw CustomError.badRequest('Elegí una reserva para cancelar.');
-    const result = await this.courtsDAO.deleteReservation(id, clubId, accessToken);
+    const result = await this.courtsDAO.deleteReservation(id, clubId, actorId);
     if (!result.deletedCount) throw CustomError.notFound('Reserva no encontrada.');
     return result;
   };
 
-  deleteOldReserves = (clubId, accessToken) => this.courtsDAO.deleteOldReservations(clubId, accessToken);
+  deleteOldReserves = (clubId, actorId) => this.courtsDAO.deleteOldReservations(clubId, actorId);
 
   deleteUserReserves = async () => ({ deletedCount: 0, note: 'Usá DELETE /users/reserves/:id.' });
 

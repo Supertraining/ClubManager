@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
-import { request, testAccounts } from './support/apiFixture.js';
+import { describeClub, request, testAccounts } from './support/apiFixture.js';
 
-describe('club checkout', () => {
+describeClub('club checkout', () => {
+  it('restricts simulated payments to disposable loopback databases', async () => {
+    const { isDisposableBillingDatabase } = await import('../src/dependencies/billing.js');
+    const fixture = new URL(process.env.TEST_DATABASE_URL);
+    assert.equal(isDisposableBillingDatabase(fixture.href), true);
+    fixture.pathname = '/clubmanager';
+    assert.equal(isDisposableBillingDatabase(fixture.href), false);
+    fixture.pathname = '/clubmanager_test';
+    fixture.hostname = 'db.example.test';
+    assert.equal(isDisposableBillingDatabase(fixture.href), false);
+    fixture.hostname = '127.0.0.1';
+    fixture.search = '?host=db.example.test';
+    assert.equal(isDisposableBillingDatabase(fixture.href), false);
+  });
+
   it('reports when the commercial offer has not been enabled', async () => {
     const response = await request('/billing/offer');
     assert.equal(response.status, 200);
@@ -16,7 +30,7 @@ describe('club checkout', () => {
   it('keeps draft creation closed until an offer is configured', async () => {
     const response = await request('/billing/clubs', {
       method: 'POST',
-      token: testAccounts.member.token,
+      cookie: testAccounts.member.cookie,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: 'Club de prueba',

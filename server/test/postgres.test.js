@@ -72,9 +72,11 @@ function checkSyntheticUrls() {
 }
 
 describe('PostgreSQL configuration', () => {
-  it('starts the legacy server without DATABASE_URL', async () => {
+  it('refuses to start without DATABASE_URL', async () => {
     const result = await startServer();
-    assert.match(result.stdout, listeningMessage, result.stderr);
+    assert.equal(result.code, 1);
+    assert.doesNotMatch(result.stdout, listeningMessage);
+    assert.match(result.stderr, /DATABASE_URL/);
   }).timeout(10000);
 
   it('exits before listening when DATABASE_URL is malformed', async () => {

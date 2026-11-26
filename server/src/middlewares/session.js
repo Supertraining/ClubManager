@@ -26,7 +26,8 @@ export function guardOrigin(origins) {
   };
 }
 
-export async function requireSession(req, _res, next) {
+export async function requireSession(req, res, next) {
+  res.set('Cache-Control', 'no-store');
   try {
     const digest = readCookieDigest(req);
     const user = digest && await req.app.locals.authDAO.session(digest);

@@ -13,7 +13,7 @@ export default class ActivityRouter {
     
     router.get('/getAll', this.activityControllers.getAll);
 
-    router.use(IsAuthenticated.checkJwt, requireMembership, IsAdmin.requireAdmin);
+    router.use(IsAuthenticated.requireSession, requireMembership, IsAdmin.requireAdmin);
 
     router.post('/save', validate.activity, this.activityControllers.save);
     router.get('/getById/:id', validate.activityId, this.activityControllers.getById);

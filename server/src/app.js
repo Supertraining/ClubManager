@@ -24,31 +24,26 @@ function browserOrigins({ clientOrigin, adminOrigin, secureCookies }) {
   return origins;
 }
 
-export function createApp({ router, corsOptions, auth = nativeAuthConfig }) {
+export function createApp({ router, auth = nativeAuthConfig }) {
   const app = express();
   app.use(helmet({
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
   }));
-  if (auth) {
-    const origins = browserOrigins(auth);
-    app.locals.secureCookies = auth.secureCookies || origins.some(origin => origin.startsWith('https://'));
-    app.locals.authDAO = new AuthDAO(auth.withDbContext ?? withDbContext);
-    app.use('/auth', (_req, res, next) => {
-      res.set('Cache-Control', 'no-store');
-      next();
-    });
-    app.use(cors({ origin: origins, credentials: true }));
-    app.use(guardOrigin(origins));
-  } else {
-    app.use(cors(corsOptions));
-  }
+  const origins = browserOrigins(auth);
+  app.locals.secureCookies = auth.secureCookies || origins.some(origin => origin.startsWith('https://'));
+  app.locals.authDAO = new AuthDAO(auth.withDbContext ?? withDbContext);
+  app.use(['/auth', '/users/login', '/users/register', '/clubs/:slug/users/login', '/clubs/:slug/users/register'], (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.use(cors({ origin: origins, credentials: true }));
+  app.use(guardOrigin(origins));
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
-  if (auth) {
-    const service = new AuthService(app.locals.authDAO, new UserNotifications(auth.mailer), auth.clientOrigin);
-    app.use('/auth', createAuthRouter(service));
-  }
+  const service = new AuthService(app.locals.authDAO, new UserNotifications(auth.mailer), auth.clientOrigin);
+  app.locals.authRouter = createAuthRouter(service);
+  app.use('/auth', app.locals.authRouter);
   app.get('/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
   app.use(router);
   app.use(errorHandler);
@@ -56,9 +51,9 @@ export function createApp({ router, corsOptions, auth = nativeAuthConfig }) {
 }
 
 export class Server {
-  constructor(port, router, corsOptions) {
+  constructor(port, router) {
     this.port = port;
-    this.app = createApp({ router, corsOptions });
+    this.app = createApp({ router });
   }
 
   async start() {

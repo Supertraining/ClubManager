@@ -14,7 +14,7 @@ export default class EventRouter {
 
   start() {
 
-    router.use(IsAuthenticated.checkJwt, requireMembership, IsAdmin.requireAdmin);
+    router.use(IsAuthenticated.requireSession, requireMembership, IsAdmin.requireAdmin);
 
     router.get('/', this.controllers.getAllEvents);
     router.get('/eventById/:id', this.controllers.getEventById);

@@ -5,7 +5,7 @@ export default class ActivityControllers {
 
   save = async (req, res, next) => {
     try {
-      const activity = await this.activityControllers.save(req.body, req.club.id, req.accessToken);
+      const activity = await this.activityControllers.save(req.body, req.club.id, req.user.id);
       res.json(activity);
     } catch (error) {
       next(error)
@@ -23,7 +23,7 @@ export default class ActivityControllers {
   }
   getById = async (req, res, next) => {
     try {
-      const activity = await this.activityControllers.getById(req.params.id, req.club.id, req.accessToken);
+      const activity = await this.activityControllers.getById(req.params.id, req.club.id, req.user.id);
       res.json(activity);
     } catch (error) {
       next(error)
@@ -31,7 +31,7 @@ export default class ActivityControllers {
   }
   update = async (req, res, next) => {
     try {
-      const activity = await this.activityControllers.update(req.params.id, req.body, req.club.id, req.accessToken);
+      const activity = await this.activityControllers.update(req.params.id, req.body, req.club.id, req.user.id);
       res.json(activity);
     } catch (error) {
       next(error)
@@ -39,7 +39,7 @@ export default class ActivityControllers {
   }
   delete = async (req, res, next) => {
     try {
-      const activity = await this.activityControllers.delete(req.params.id, req.club.id, req.accessToken);
+      const activity = await this.activityControllers.delete(req.params.id, req.club.id, req.user.id);
       res.json(activity); 
     } catch (error) {
       next(error)
@@ -47,7 +47,7 @@ export default class ActivityControllers {
   }
   deleteAll = async (req, res, next) => {
     try {
-      const activity = await this.activityControllers.deleteAll(req.club.id, req.accessToken);
+      const activity = await this.activityControllers.deleteAll(req.club.id, req.user.id);
       res.json(activity); 
     } catch (error) {
       next(error)

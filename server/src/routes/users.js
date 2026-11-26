@@ -12,21 +12,19 @@ export default class UserRouter {
   }
 
   start() {
-    router.post(
-      '/register',
+    const legacyAuth = (req, res, next) => {
+      const body = req.body ?? {};
+      req.body = {
+        email: body.email ?? body.username, password: body.password,
+        firstName: body.firstName ?? body.nombre, lastName: body.lastName ?? body.apellido,
+        age: body.age ?? body.edad, phone: body.phone ?? body.telefono,
+      };
+      return req.app.locals.authRouter(req, res, next);
+    };
+    router.post('/register', legacyAuth);
+    router.post('/login', legacyAuth);
 
-      validate.user,
-
-      this.controllers.register
-    );
-
-    router.post(
-      '/login',
-
-      this.controllers.login
-    );
-
-    router.use(IsAuthenticated.checkJwt, requireMembership);
+    router.use(IsAuthenticated.requireSession, requireMembership);
 
     router.get('/me', this.controllers.getByUserName);
     router.get('/user/:id/reserves', IsAdmin.requireAdmin, this.controllers.getMemberReserves);
@@ -57,9 +55,6 @@ export default class UserRouter {
       this.controllers.deleteReserveById
     );
 
-    // Reservations belonging to the caller. The DAO scopes both of these to the
-    // access token, so a socio can only read or cancel their own rows (RLS
-    // backs it up on top of that).
     router.get(
       '/me/reserves',
 

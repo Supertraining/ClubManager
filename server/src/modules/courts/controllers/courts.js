@@ -5,20 +5,20 @@ export default class CourtsControllers {
 
   save = async (req, res, next) => {
     try {
-      const data = await this.courtsService.save(req.body, req.club.id, req.accessToken);
+      const data = await this.courtsService.save(req.body, req.club.id, req.user.id);
       res.json(data);
     } catch (error) { next(error); }
   };
 
   update = async (req, res, next) => {
     try {
-      res.json(await this.courtsService.save(req.body, req.club.id, req.accessToken, req.params.name));
+      res.json(await this.courtsService.save(req.body, req.club.id, req.user.id, req.params.name));
     } catch (error) { next(error); }
   };
 
   availability = async (req, res, next) => {
     try {
-      res.json(await this.courtsService.availability(req.params.name, req.query, req.club.id, req.accessToken));
+      res.json(await this.courtsService.availability(req.params.name, req.query, req.club.id, req.user?.id));
     } catch (error) { next(error); }
   };
 
@@ -31,21 +31,21 @@ export default class CourtsControllers {
 
   deleteCourtById = async (req, res, next) => {
     try {
-      const data = await this.courtsService.deleteCourtById(req.params.id, req.club.id, req.accessToken);
+      const data = await this.courtsService.deleteCourtById(req.params.id, req.club.id, req.user.id);
       res.json(data.deletedCount > 0);
     } catch (error) { next(error); }
   };
 
   getUnavailableDatesByName = async (req, res, next) => {
     try {
-      const data = await this.courtsService.getUnavailableDatesByName(req.params.name, req.club.id, req.accessToken);
+      const data = await this.courtsService.getUnavailableDatesByName(req.params.name, req.club.id, req.user.id);
       res.json(data);
     } catch (error) { next(error); }
   };
 
   reserveDate = async (req, res, next) => {
     try {
-      const data = await this.courtsService.reserveDate(req.body, req.club.id, req.accessToken);
+      const data = await this.courtsService.reserveDate(req.body, req.club.id, req.user.id);
       res.json(data);
     } catch (error) { next(error); }
   };
@@ -53,21 +53,21 @@ export default class CourtsControllers {
   deleteReserveById = async (req, res, next) => {
     try {
       const reserveId = req.params.reserveId ?? req.body.reserveId;
-      const data = await this.courtsService.deleteReserveById(reserveId, req.club.id, req.accessToken);
+      const data = await this.courtsService.deleteReserveById(reserveId, req.club.id, req.user.id);
       res.json(data);
     } catch (error) { next(error); }
   };
 
   deleteUserReserves = async (req, res, next) => {
     try {
-      const data = await this.courtsService.deleteUserReserves(req.body, req.accessToken);
+      const data = await this.courtsService.deleteUserReserves(req.body, req.user.id);
       res.json(data);
     } catch (error) { next(error); }
   };
 
   deleteOldReserves = async (req, res, next) => {
     try {
-      const data = await this.courtsService.deleteOldReserves(req.club.id, req.accessToken);
+      const data = await this.courtsService.deleteOldReserves(req.club.id, req.user.id);
       res.json(data);
     } catch (error) { next(error); }
   };
