@@ -21,6 +21,9 @@ export const {
   SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey,
   SUPABASE_ANON_KEY: supabaseAnonKey,
 
+  // PostgreSQL — used by native SQL operations.
+  DATABASE_URL: databaseUrl,
+
   // Gmail — optional (used for new-user + password-change notifications)
   SERVICE: gmailService,
   GMAILPORT: gmailPort,

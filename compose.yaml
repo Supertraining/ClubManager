@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${CLUBMANAGER_POSTGRES_DB:-clubmanager}
+      POSTGRES_PASSWORD: ${CLUBMANAGER_POSTGRES_PASSWORD:-local-bootstrap-only}
+      CLUBMANAGER_MIGRATOR_PASSWORD: ${CLUBMANAGER_MIGRATOR_PASSWORD:-local-migrator-only}
+      CLUBMANAGER_RUNTIME_PASSWORD: ${CLUBMANAGER_RUNTIME_PASSWORD:-local-runtime-only}
+    ports:
+      - '127.0.0.1:${CLUBMANAGER_POSTGRES_PORT:-55487}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    configs:
+      - source: postgres-bootstrap
+        target: /docker-entrypoint-initdb.d/bootstrap.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U clubmanager_migrator -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+configs:
+  postgres-bootstrap:
+    content: |
+      \getenv db_name POSTGRES_DB
+      \getenv migrator_password CLUBMANAGER_MIGRATOR_PASSWORD
+      \getenv runtime_password CLUBMANAGER_RUNTIME_PASSWORD
+      BEGIN;
+      CREATE ROLE clubmanager_migrator LOGIN NOINHERIT PASSWORD :'migrator_password';
+      CREATE ROLE clubmanager_runtime LOGIN NOINHERIT PASSWORD :'runtime_password';
+      ALTER DATABASE :"db_name" OWNER TO clubmanager_migrator;
+      REVOKE ALL ON DATABASE :"db_name" FROM PUBLIC;
+      GRANT CONNECT ON DATABASE :"db_name" TO clubmanager_runtime;
+      COMMIT;
+
+volumes:
+  postgres-data:
