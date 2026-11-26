@@ -19,7 +19,7 @@ describeClub('PostgreSQL club operations', () => {
     }
   });
 
-  for (const file of ['clubs', 'permissions', 'billing']) {
+  for (const file of ['clubs', 'permissions', 'billing', 'billingPrivileges']) {
     it('runs ' + file + ' SQL assertions as the application role', async () => {
       const sql = await readFile(new URL('./sql/' + file + '.test.sql', import.meta.url), 'utf8');
       const db = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });

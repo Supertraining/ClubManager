@@ -57,6 +57,8 @@ El login y el registro históricos bajo `/users` y `/clubs/:clubSlug/users` acep
 
 ## Data model
 
+La simulación de contratación requiere una base sintética de loopback cuyo nombre termine en `_test`. La migración 007 concede operaciones simuladas al rol runtime únicamente para esos nombres. El servidor además exige modo dev/test y opt-in local.
+
 El esquema nativo, las políticas RLS y las operaciones de club están versionados en `server/db/migrations/`. El comando `npm run db:migrate` se ejecuta desde `server/` con el rol propietario. Las migraciones dejan vacías las tablas operativas.
 
 Lo importante:
