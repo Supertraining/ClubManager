@@ -23,7 +23,6 @@ export function createAuthRouter(service) {
     const address = useEmail ? req.user?.email ?? req.body.email : undefined;
     service.limit(action, req.ip, address).then(() => next(), next);
   };
-  router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   router.post('/register', email(), newPassword(), field('firstName', 80), field('lastName', 80),
     body('age').custom(value => ['number', 'string'].includes(typeof value)).bail().isInt({ min: 12, max: 99 }).toInt(),
     field('phone', 40), check, limit('register'), handle(c.register));

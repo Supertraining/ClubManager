@@ -16,6 +16,11 @@ const newPassword = 'OtraClaveSegura234';
 const cookieValue = response => response.headers.get('set-cookie')?.split(';')[0];
 const digest = value => createHash('sha256').update(value).digest();
 
+async function readLog(filename) {
+  try { return await readFile(new URL('../src/log/' + filename, import.meta.url), 'utf8'); }
+  catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
+}
+
 suite('Auth session', function () {
   this.timeout(20000);
   let owner, pool, listener, origin;
@@ -106,6 +111,30 @@ suite('Auth session', function () {
     assert.equal(allowed.status, 204);
     assert.equal(allowed.headers.get('access-control-allow-origin'), adminOrigin);
     assert.equal(allowed.headers.get('access-control-allow-credentials'), 'true');
+  });
+  it('keeps early auth responses non-cacheable for rejected origins and preflight', async () => {
+    const forbidden = await call('/auth/logout', {}, { from: '' });
+    assert.equal(forbidden.status, 403);
+    assert.equal(forbidden.headers.get('cache-control'), 'no-store');
+    const preflight = await fetch(origin + '/auth/login', {
+      method: 'OPTIONS', headers: { Origin: clientOrigin, 'Access-Control-Request-Method': 'POST' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('cache-control'), 'no-store');
+  });
+  it('returns a stable private response to malformed auth JSON and omits its fields from logs', async () => {
+    const marker = 'fixture-' + randomUUID();
+    const response = await fetch(origin + '/auth/login', {
+      method: 'POST', headers: { Origin: clientOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: marker }).slice(0, -1),
+    });
+    assert.equal(response.status, 400);
+    const text = await response.text();
+    assert.ok(text === 'Revisá el formato JSON de la solicitud.', 'Return the stable parsing error');
+    assert.ok(!text.includes(marker));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.ok(response.headers.get('x-request-id'));
+    for (const filename of ['warn.log', 'error.log']) assert.ok(!(await readLog(filename)).includes(marker));
   });
   it('requires profile fields, preserves account and profile on duplicate, and withholds unverified access', async () => {
     const user = identity();
@@ -230,12 +259,7 @@ suite('Auth session', function () {
   it('keeps accepted responses and logs free of secrets after an SMTP delivery failure', async () => {
     const user = identity();
     const previous = options;
-    const logFile = new URL('../src/log/warn.log', import.meta.url);
-    async function readLog() {
-      try { return await readFile(logFile, 'utf8'); }
-      catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
-    }
-    const offset = (await readLog()).length;
+    const offset = (await readLog('warn.log')).length;
     options = { ...options, mailer: { async sendMail(message) {
       outbox.push(message);
       throw new Error(message.text + user.email + user.password);
@@ -251,7 +275,7 @@ suite('Auth session', function () {
       let entries = '';
       for (let i = 0; i < 100 && !entries.includes('confirm'); i++) {
         await delay(10);
-        entries = (await readLog()).slice(offset);
+        entries = (await readLog('warn.log')).slice(offset);
       }
       assert.match(entries, /confirm/);
       for (const secret of [token, user.email, user.password]) assert.ok(!entries.includes(secret));

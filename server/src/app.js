@@ -34,6 +34,10 @@ export function createApp({ router, corsOptions, auth = nativeAuthConfig }) {
     const origins = browserOrigins(auth);
     app.locals.secureCookies = auth.secureCookies || origins.some(origin => origin.startsWith('https://'));
     app.locals.authDAO = new AuthDAO(auth.withDbContext ?? withDbContext);
+    app.use('/auth', (_req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      next();
+    });
     app.use(cors({ origin: origins, credentials: true }));
     app.use(guardOrigin(origins));
   } else {

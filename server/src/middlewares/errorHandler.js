@@ -9,6 +9,10 @@ export default function errorHandler(error, req, res, next) {
   const status = error.statusCode ?? 500;
   res.set('X-Request-Id', requestId);
 
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).send('Revisá el formato JSON de la solicitud.');
+  }
+
   if (status >= 500) {
     Logger.level().error('Request failed', { requestId, status, method: req.method, code: error.code });
     return res.status(status).send('Ocurrió un error. Volvé a intentarlo.');
