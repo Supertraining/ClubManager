@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { requirePostgresUrl } from '../src/config/postgresUrl.js';
 
-const { Client } = pg;
+const { Client, escapeLiteral } = pg;
 const defaultDirectory = fileURLToPath(new URL('../db/migrations/', import.meta.url));
 
 async function readMigrations(directory) {
@@ -76,7 +76,10 @@ function checkHistory(history, migrations) {
 async function applyMigration(client, migration) {
   await client.query('BEGIN');
   try {
-    await client.query(migration.sql);
+    // Execute the whole file inside SPI so PostgreSQL rejects transaction control.
+    // The SQL file can contain PL/pgSQL bodies and other quoted statements.
+    const block = 'BEGIN EXECUTE ' + escapeLiteral(migration.sql) + '; END;';
+    await client.query('DO LANGUAGE plpgsql ' + escapeLiteral(block));
     await client.query(
       'INSERT INTO club_private.schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)',
       [migration.version, migration.filename, migration.checksum],

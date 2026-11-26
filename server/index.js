@@ -11,7 +11,7 @@ async function main() {
 
   process.env.TZ = 'America/Argentina/Buenos_Aires';
 
-  new Server(port, router, CORS_OPTIONS).start();
+  await new Server(port, router, CORS_OPTIONS).start();
 }
 
 main().catch((err) => {

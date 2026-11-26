@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import errorHandler from './middlewares/errorHandler.js';
+import { verifyConfiguredPostgres } from './config/postgres.js';
 import { Logger } from './utils/logger.js';
 
 export function createApp({ router, corsOptions }) {
@@ -26,6 +27,7 @@ export class Server {
   }
 
   async start() {
+    await verifyConfiguredPostgres();
     this.app.listen(this.port, () => {
       Logger.level().info(`Server running at port ${this.port}`);
     });

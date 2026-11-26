@@ -60,9 +60,27 @@ export function createDbContext(pool) {
   };
 }
 
+let configuredPool;
 let runWithConfiguredDb;
 
+function getConfiguredPool() {
+  configuredPool ??= createPostgresPool(databaseUrl);
+  return configuredPool;
+}
+
+export async function verifyConfiguredPostgres() {
+  if (databaseUrl === undefined) return;
+
+  const pool = getConfiguredPool();
+  try {
+    await pool.query('SELECT 1');
+  } catch (error) {
+    const code = error.code ? ' (' + error.code + ')' : '';
+    throw new Error('DATABASE_URL could not connect as clubmanager_runtime' + code + '.');
+  }
+}
+
 export async function withDbContext(context, operation) {
-  runWithConfiguredDb ??= createDbContext(createPostgresPool(databaseUrl));
+  runWithConfiguredDb ??= createDbContext(getConfiguredPool());
   return runWithConfiguredDb(context, operation);
 }

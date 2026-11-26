@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +19,31 @@ const readContext = [
   'club_private.request_club_id() AS club_id',
 ].join(' ');
 const fixtureMigration = '999999_context_test.sql';
+const listeningMessage = /Server running at port/;
+
+async function startServer(databaseUrl) {
+  const serverDirectory = fileURLToPath(new URL('..', import.meta.url));
+  const env = { ...process.env, PORT: '0', NODE_ENV: 'test' };
+  if (databaseUrl === undefined) delete env.DATABASE_URL;
+  else env.DATABASE_URL = databaseUrl;
+
+  const server = spawn(process.execPath, ['index.js'], { cwd: serverDirectory, env });
+  let stdout = '';
+  let stderr = '';
+  server.stdout.setEncoding('utf8').on('data', chunk => {
+    stdout += chunk;
+    if (listeningMessage.test(stdout)) server.kill();
+  });
+  server.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+
+  const startupTimeout = setTimeout(() => server.kill(), 8000);
+  try {
+    const [code] = await once(server, 'close');
+    return { code, stdout, stderr };
+  } finally {
+    clearTimeout(startupTimeout);
+  }
+}
 
 async function withMigrationFixture(operation) {
   const migrationsDirectory = await mkdtemp(join(tmpdir(), 'clubmanager-context-'));
@@ -45,6 +72,19 @@ function checkSyntheticUrls() {
 }
 
 describe('PostgreSQL configuration', () => {
+  it('starts the legacy server without DATABASE_URL', async () => {
+    const result = await startServer();
+    assert.match(result.stdout, listeningMessage, result.stderr);
+  }).timeout(10000);
+
+  it('exits before listening when DATABASE_URL is malformed', async () => {
+    const result = await startServer('https://user:fixture-secret@example.test/database');
+    assert.doesNotMatch(result.stdout, listeningMessage);
+    assert.equal(result.code, 1, result.stderr);
+    assert.match(result.stderr, /DATABASE_URL/);
+    assert.doesNotMatch(result.stderr, /fixture-secret/);
+  }).timeout(10000);
+
   it('rejects a malformed runtime URL without disclosing its value', async () => {
     const { createPostgresPool } = await import('../src/config/postgres.js');
     assert.throws(() => createPostgresPool('https://user:fixture-secret@example.test/database'), error => {
@@ -125,6 +165,28 @@ describePostgres('PostgreSQL context', function () {
     } finally {
       await pool.end();
     }
+  });
+
+  it('starts with a valid runtime login', async () => {
+    const result = await startServer(runtimeUrl);
+    assert.match(result.stdout, listeningMessage, result.stderr);
+  });
+
+  it('exits before listening with the migrator login', async () => {
+    const result = await startServer(migrationUrl);
+    assert.doesNotMatch(result.stdout, listeningMessage);
+    assert.equal(result.code, 1, result.stderr);
+    assert.match(result.stderr, /DATABASE_URL.*clubmanager_runtime/);
+  });
+
+  it('exits before listening when the runtime password is wrong', async () => {
+    const url = new URL(runtimeUrl);
+    url.password = 'invalid-fixture-secret';
+    const result = await startServer(url.href);
+    assert.doesNotMatch(result.stdout, listeningMessage);
+    assert.equal(result.code, 1, result.stderr);
+    assert.match(result.stderr, /DATABASE_URL.*28P01/);
+    assert.doesNotMatch(result.stderr, /invalid-fixture-secret/);
   });
 
   it('sets actor and club for one transaction and clears them on the same connection', async () => {
@@ -220,4 +282,29 @@ describePostgres('PostgreSQL context', function () {
       assert.equal(applied.rowCount, 0);
     });
   });
+
+  for (const command of ['COMMIT', 'ROLLBACK']) {
+    it('rejects migration ' + command + ' without changing the schema or ledger', async () => {
+      const { migrateDatabase } = await import('../scripts/migrate.js');
+      try {
+        await withMigrationFixture(async options => {
+          await writeFile(options.fixturePath, [
+            'CREATE TABLE club_private.postgres_migration_test (marker text);',
+            command + ';',
+          ].join('\n'));
+          const [migration] = await Promise.allSettled([migrateDatabase(options)]);
+          const { rows: [state] } = await migrator.query(
+            `SELECT to_regclass('club_private.postgres_migration_test') AS fixture_table,
+                    EXISTS (SELECT 1 FROM club_private.schema_migrations WHERE version = 999999) AS applied`,
+          );
+          assert.deepEqual(state, { fixture_table: null, applied: false });
+          assert.equal(migration.status, 'rejected');
+          assert.equal(migration.reason.code, '0A000');
+        });
+      } finally {
+        await migrator.query('DROP TABLE IF EXISTS club_private.postgres_migration_test');
+        await migrator.query('DELETE FROM club_private.schema_migrations WHERE version = 999999');
+      }
+    });
+  }
 });
