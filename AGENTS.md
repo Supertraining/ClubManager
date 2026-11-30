@@ -135,7 +135,7 @@ Todo el copy de cara al usuario es **español rioplatense en voseo** ("reservá"
 
 - **`npm run lint` es la puerta de calidad en `client` y `admin`, y hoy está verde** (0 errores, 0 warnings, con `--max-warnings 0`). Si lo rompés, arreglalo en el mismo PR.
 - **No silencies `react-hooks/exhaustive-deps` con un disable.** Si un hook devuelve funciones nuevas en cada render, memoizalo (ver `admin/src/components/activities/hooks/useActivityAPI.jsx`) y recién ahí agregá la dependencia: con el hook sin memoizar, agregar la dep que falta causa un loop infinito de fetch.
-- **SQL histórico duplicado**. Los scripts de `migracion/01_database/` y `server/supabase/` pertenecen al sistema anterior. Agregá los cambios del sistema nativo como archivos nuevos en `server/db/migrations/` para preservar los checksums aplicados.
+- **SQL histórico**. Los scripts de `migracion/01_database/` pertenecen al sistema anterior. Agregá los cambios del sistema nativo como archivos nuevos en `server/db/migrations/` para preservar los checksums aplicados.
 - **`admin` no fue reestructurado** como `client`: conserva el árbol anidado viejo (`components/courts/pages/football/`, `components/activities/components/activityCard/`). Cualquier component nuevo en admin debería seguir el patrón de `client`, no el legado.
 - **`admin/src/components/oldReservesDeleted/`** es código muerto. No reanimar sin saber por qué se borró.
 - `client/package.json` declara `@types/react` 18 con React 19. Los tipos no matchean; si aparecen errores de tipos, es por ahí.

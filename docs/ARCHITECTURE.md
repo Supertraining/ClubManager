@@ -132,4 +132,4 @@ PostgreSQL 18.7 conserva el esquema en `server/db/migrations/`. El migrador regi
 | `activities` → `activity_categories` | Cada categoría pertenece a una actividad del mismo club. |
 | Contratación y cobertura | PostgreSQL valida la vigencia al escribir. Las operaciones de pago simulado requieren una base de ensayo y opt-in local en Express. |
 
-Los SQL de `server/supabase/` y el ETL de `migracion/` documentan el sistema anterior. El arranque, el respaldo y la recuperación del sistema vigente están en el [runbook de PostgreSQL](superpowers/runbooks/clubmanager-postgresql-rollout.md).
+Los SQL y el ETL de `migracion/` documentan el sistema anterior. El arranque, el respaldo y la recuperación del sistema vigente están en el [runbook de PostgreSQL](superpowers/runbooks/clubmanager-postgresql-rollout.md).
